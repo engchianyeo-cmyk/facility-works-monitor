@@ -71,6 +71,8 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
   // UAT 21 Nov 2026: a step-by-step walk through the Work Order on screen, and "what should I do now?" answered from it.
   const [tour, setTour] = useState(false);
   const [guidance, setGuidance] = useState(false);
+  // Owner, 29 Nov 2026: "what needs to be done here?" on any page is answered with that page's steps for the reader's role.
+  const [pageGuidance, setPageGuidance] = useState(false);
   const [firstTip, setFirstTip] = useState(false);
   function startTour() {
     setOpen(false); setFirstTip(false); setTour(true);
@@ -80,6 +82,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
     if (query.trim().length < 2) return;
     setAsked(true);
     setGuidance(Boolean(workOrder) && asksForGuidance(query));
+    setPageGuidance(!workOrder && asksForGuidance(query));
     void findPlaces();
     void findPeople();
     if (aiEnabled) void askAi();
@@ -265,6 +268,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                   setRated(null);
                   setPlaces(null);
                   setGuidance(false);
+                  setPageGuidance(false);
                 }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
@@ -330,8 +334,17 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                   <p className="mt-1 text-xs text-slate-600">From the facility&apos;s equipment and area lists. Check on the facility drawings.</p>
                 </div>
               )}
-              {asked && query.trim() && answers.length === 0 && !aiEnabled && !peopleFound && !(places && (places.places.length > 0 || places.areas.length > 0)) && (
-                <p className="mt-2 rounded-lg bg-slate-50 p-2 text-slate-700">{name} has no prepared answer for that yet. Try a shorter question with key words (for example &quot;incident&quot;, &quot;quotation&quot;, &quot;approve&quot;), or ask your Facility Administrator. {name} answers any question in your own words once the AI assistant is switched on.</p>
+              {asked && pageGuidance && guide && steps.length > 0 && (
+                <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50 p-3" data-testid="ollie-page-guidance">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-violet-800">What to do on {guide.title}, for your role</p>
+                  <p className="mt-1 text-slate-800">{guide.intro}</p>
+                  <ol className="mt-1 list-decimal space-y-1 pl-5 text-slate-800">{steps.map((step) => <li key={step}>{step}</li>)}</ol>
+                  <p className="mt-2 font-semibold text-slate-900">Start with step 1. Anything waiting for you is also outlined in red on the page and listed in Notices.</p>
+                  {canSpeak() && <button type="button" onClick={() => speak(`${guide.intro} ${steps.map((step, index) => `Step ${index + 1}. ${step}`).join(" ")}`, true)} className="mt-1 rounded border border-violet-300 px-2 py-0.5 text-xs font-semibold text-violet-900">🔊 Read aloud</button>}
+                </div>
+              )}
+              {asked && query.trim() && answers.length === 0 && !aiEnabled && !peopleFound && !pageGuidance && !guidance && !(places && (places.places.length > 0 || places.areas.length > 0)) && (
+                <p className="mt-2 rounded-lg bg-slate-50 p-2 text-slate-700">{name} has no prepared answer for that yet. Try a shorter question with key words (for example &quot;incident&quot;, &quot;quotation&quot;, &quot;approve&quot;), or ask your Facility Manager. Your question is passed on so the team can teach {name} the answer.</p>
               )}
               {asked && guidance && stage && workOrder && (
                 <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50 p-3">

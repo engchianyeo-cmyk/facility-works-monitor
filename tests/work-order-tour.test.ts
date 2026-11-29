@@ -15,6 +15,12 @@ describe("Ollie walks a first-time user through a Work Order (UAT 21 Nov 2026)",
   it("recognises 'what should I do now?' and similar", () => {
     for (const q of ["what should i do now?", "What's next", "walk me through it", "first time here", "how do I start"]) expect(asksForGuidance(q)).toBe(true);
     for (const q of ["which priority should I choose", "password"]) expect(asksForGuidance(q)).toBe(false);
+    // Owner, 29 Nov 2026: plain ways of asking what a page wants are answered with that page's steps.
+    for (const q of ["What need to be done here?", "what needs to be done", "what to do here", "how does this work", "explain this page", "what am I supposed to do"]) expect(asksForGuidance(q)).toBe(true);
+    for (const q of ["what is the SLA", "who is on call", "where is the chiller room"]) expect(asksForGuidance(q)).toBe(false);
+    const panel = readFileSync("components/help/help-panel.tsx", "utf8");
+    expect(panel).toContain('data-testid="ollie-page-guidance"');
+    expect(panel).not.toContain("once the AI assistant is switched on");
   });
 
   it("offers the walk-through in Ollie's panel and to first-time Technicians", () => {

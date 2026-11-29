@@ -67,5 +67,7 @@ export function workOrderTour(status: string, role: UserRole | null | undefined,
 
 /** "What should I do now?" and similar: answer with the Work Order's own next step and offer the walk-through. */
 export function asksForGuidance(question: string): boolean {
-  return /\b(what (should|do|must) i do|what('?s| is) next|next step|what now|walk me|guide me|show me how|step by step|first time|new here|how do i (start|begin)|where do i start|help me)\b/i.test(question);
+  return /\b(what (should|do|must|shall|can) i do|what('?s| is) next|next step|what now|walk me|guide me|show me how|step by step|first time|new here|how do i (start|begin)|where do i (start|begin)|help me)\b/i.test(question)
+    // Owner, 29 Nov 2026: "What need to be done here?" and other plain ways of asking what this page wants.
+    || /\bwhat (need|needs|has|have|must|should|is) (to )?(be )?(done|do)\b|\bwhat to do\b|\bwhat do i (need|have) to\b|\bwhat am i (supposed|meant|expected) to\b|\bhow (do|does) (this|it) work\b|\bhow (do i|to) use (this|it)\b|\b(what is|what's|explain) this( page| screen)?\b|\bwhat (is|are) (this|these) for\b/i.test(question);
 }
