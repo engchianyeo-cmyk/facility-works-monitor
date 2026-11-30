@@ -27,7 +27,8 @@ insert into public.assets(id,asset_tag,name,asset_type,criticality,lifecycle_sta
  (pg_temp.u(201),'M38-FP-01','M38 sprinkler pump','Fire','critical','active','M38 Facility 2','Pump room',pg_temp.u(102),pg_temp.u(1),pg_temp.u(1));
 
 select pg_temp.act(pg_temp.u(1));
-select public.create_pm_requirement(jsonb_build_object('asset_id',pg_temp.u(201),'title','Weekly pump run','scope','Run pump 30 min','maintenance_type','inspection','interval_value',1,'interval_unit','week','first_due_date',public.pm_business_date()::text)) as r \gset
+-- M42: weekly tasks are on the weekly check, so the planned Work Order here comes from a monthly task.
+select public.create_pm_requirement(jsonb_build_object('asset_id',pg_temp.u(201),'title','Monthly pump test','scope','Run pump 30 min under load','maintenance_type','inspection','interval_value',1,'interval_unit','month','first_due_date',public.pm_business_date()::text)) as r \gset
 select set_config('m38.req',(:'r')::jsonb->'requirement'->>'id',true);
 select public.activate_pm_requirement(current_setting('m38.req')::uuid) as a \gset
 select public.assign_pm_technician(current_setting('m38.req')::uuid,pg_temp.u(3)) as t \gset

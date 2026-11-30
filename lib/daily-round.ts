@@ -1,7 +1,17 @@
 /** M36 (owner D-67 D-G): the Daily round — shared types and helpers. */
 export type RoundItem = { id: string; label: string; unit: string | null; position: number; active: boolean; min?: number | null; max?: number | null; guide?: string | null };
 export type RoundCheck = { id: string; title: string; equipment: string | null; position: number; active: boolean; items: RoundItem[] };
-export type RoundResult = { item_id: string; ok: boolean; reading: string | null; note: string | null; recorded_at: string; out_of_range?: boolean | null };
+export type RoundResult = { item_id: string; ok: boolean; reading: string | null; note: string | null; recorded_at: string; out_of_range?: boolean | null; fault_work_order_id?: string | null; fault_number?: string | null };
+/** M42: a weekly task on this week's checks. */
+export type WeeklyTask = { occurrence_id: string; asset_id: string; due: string; title: string; scope: string | null; asset_tag: string; asset_name: string; location: string | null };
+export type WeeklyResult = { occurrence_id: string; ok: boolean; note: string | null; recorded_at: string; fault_work_order_id?: string | null; fault_number?: string | null };
+
+/** M42: the title proposed for a fault found on a check, e.g. "CH-01 Chilled water supply temperature 14 °C (normal 6 – 8 °C)". */
+export function faultTitle(where: string | null, label: string, reading?: string | null, normal?: string | null, unit?: string | null): string {
+  const value = reading ? ` ${reading}${unit ? ` ${unit}` : ""}` : "";
+  const range = normal ? ` (normal ${normal})` : "";
+  return `${where ? `${where} ` : ""}${label}${value}${range}`.slice(0, 200);
+}
 
 /** M38: "7.5", "-20", "−20" or "7,5" → number; anything else → null (same rule as the database). */
 export function readingNumber(value: string): number | null {

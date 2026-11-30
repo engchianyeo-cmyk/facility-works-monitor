@@ -142,9 +142,8 @@ export default function ImageLightbox({
                 aria-label={`Highlighted location: ${marker?.label}`}
               >
                 <span className="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full border-4 border-red-500 bg-red-400/30" />
-                <span className="relative flex h-7 w-7 items-center justify-center rounded-full border-4 border-white bg-red-600 text-xs font-black text-white shadow-xl">
-                  !
-                </span>
+                {/* Owner, 30 Nov 2026: the location marker is a star. */}
+                <span className="relative block h-9 w-9 drop-shadow-xl"><svg aria-hidden="true" viewBox="0 0 24 24" className="h-9 w-9"><path d="M12 1.8l3.1 6.6 7.1.8-5.3 4.9 1.4 7.1L12 17.6l-6.3 3.6 1.4-7.1L1.8 9.2l7.1-.8z" fill="#dc2626" stroke="white" strokeWidth="1.6" strokeLinejoin="round"/></svg></span>
                 <span className="absolute left-1/2 top-9 w-max max-w-56 -translate-x-1/2 rounded-md bg-slate-950/90 px-2 py-1 text-center text-xs font-bold text-white shadow-lg">
                   {marker?.label}
                 </span>

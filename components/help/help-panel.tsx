@@ -79,6 +79,18 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
     } catch { /* the SLA is a best-effort extra */ }
   }
   const slaFound = Boolean(sla?.asked);
+  // Owner, 30 Nov 2026: "bring me the daily checklist which was done halfway" — a link to today's round and its progress.
+  type RoundAnswer = { asked: boolean; rounds: Array<{ facility: string; href: string; number: string | null; started: boolean; finished: boolean; done: number; total: number; faults: number;
+    faultList?: Array<{ id: string; number: string | null; title: string; status: string }>; unreported?: number }> };
+  const [round, setRound] = useState<RoundAnswer | null>(null);
+  async function findRound() {
+    setRound(null);
+    try {
+      const response = await fetch(`/api/assistant/daily-round?q=${encodeURIComponent(query.trim())}`, { cache: "no-store" });
+      if (response.ok) setRound(await response.json());
+    } catch { /* the round link is a best-effort extra */ }
+  }
+  const roundFound = Boolean(round?.asked);
   const peopleFound = Boolean(people?.intent && (people.facilities.length > 0 || (people.superAdministrators ?? []).length > 0));
   // UAT 21 Nov 2026: a step-by-step walk through the Work Order on screen, and "what should I do now?" answered from it.
   const [tour, setTour] = useState(false);
@@ -98,6 +110,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
     void findPlaces();
     void findPeople();
     void findSla();
+    void findRound();
     if (aiEnabled) void askAi();
     else void keepQuestion(results.length ? "prepared" : "none", results[0]?.id ?? null);
   }
@@ -356,6 +369,21 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                   <p className="mt-1 text-xs text-slate-600">From the facility&apos;s equipment and area lists. Check on the facility drawings.</p>
                 </div>
               )}
+              {asked && roundFound && round && (
+                <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3" data-testid="ollie-daily-round">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Today&apos;s Daily round</p>
+                  {round.rounds.length === 0 && <p className="mt-1 text-sm text-slate-700">No Daily round found for your facilities. <a href="/daily-round" className="font-semibold text-blue-700 underline">Open Daily round</a></p>}
+                  <ul className="mt-1 space-y-2 text-sm">{round.rounds.map((r) => (
+                    <li key={r.href} className="text-slate-800">
+                      <span className="font-semibold">{r.facility}:</span>{" "}
+                      {!r.started ? "today's round has not been created yet." : r.finished ? `completed (${r.done} of ${r.total} items${r.faults ? `, ${r.faults} Not OK` : ""}).` : `${r.done} of ${r.total} items recorded${r.faults ? `, ${r.faults} Not OK` : ""} — everything you recorded is saved; carry on from the first item not yet ticked.`}
+                      <a href={r.href} className="ml-1 inline-block rounded bg-emerald-700 px-2 py-1 text-xs font-bold text-white">{r.finished ? "View the round" : "Open the round"}{r.number ? ` ${r.number}` : ""}</a>
+                      {(r.faultList ?? []).length > 0 && <ul className="mt-1 list-disc pl-5 text-xs">{(r.faultList ?? []).map((f) => <li key={f.id}><a href={`/work-orders/${f.id}`} className="font-semibold text-blue-700 underline">{f.number ?? "Work Order"}</a> {f.title} · {f.status === "draft" ? "Draft — add a photo and the location star, then submit" : f.status.replace(/_/g, " ")}</li>)}</ul>}
+                      {(r.unreported ?? 0) > 0 && <p className="mt-1 text-xs font-semibold text-red-800">{r.unreported} Not OK item(s) not reported as a fault yet — use Report this fault under the item.</p>}
+                    </li>
+                  ))}</ul>
+                </div>
+              )}
               {asked && slaFound && sla && (
                 <div className="mt-2 rounded-lg border border-teal-200 bg-teal-50 p-3" data-testid="ollie-sla">
                   <p className="text-xs font-semibold uppercase tracking-wide text-teal-800">Approved SLA times</p>
@@ -379,7 +407,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                   {canSpeak() && <button type="button" onClick={() => speak(`${guide.intro} ${steps.map((step, index) => `Step ${index + 1}. ${step}`).join(" ")}`, true)} className="mt-1 rounded border border-violet-300 px-2 py-0.5 text-xs font-semibold text-violet-900">🔊 Read aloud</button>}
                 </div>
               )}
-              {asked && query.trim() && answers.length === 0 && !aiEnabled && !peopleFound && !slaFound && !pageGuidance && !guidance && !(places && (places.places.length > 0 || places.areas.length > 0)) && (
+              {asked && query.trim() && answers.length === 0 && !aiEnabled && !peopleFound && !slaFound && !roundFound && !pageGuidance && !guidance && !(places && (places.places.length > 0 || places.areas.length > 0)) && (
                 <p className="mt-2 rounded-lg bg-slate-50 p-2 text-slate-700">{name} has no prepared answer for that yet. Try a shorter question with key words (for example &quot;incident&quot;, &quot;quotation&quot;, &quot;approve&quot;), or ask your Facility Manager. Your question is passed on so the team can teach {name} the answer.</p>
               )}
               {asked && guidance && stage && workOrder && (

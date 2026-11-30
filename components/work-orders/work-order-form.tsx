@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { WORK_ORDER_SOURCES } from "@/lib/work-orders/types";
 import { operationalLabel } from "@/lib/product-terminology";
+import CopyTo from "@/components/work-orders/copy-to";
 import AssetSelector from "@/components/assets/asset-selector";
 import type { AssetSummary } from "@/lib/assets/types";
 
@@ -22,6 +23,9 @@ export default function WorkOrderForm({
   people = [],
   facilities = [],
   areas = [],
+  staffByFacility = {},
+  dutyByFacility = {},
+  homeFacilityId = "",
 }: {
   categories: Option[];
   departments: Option[];
@@ -31,11 +35,17 @@ export default function WorkOrderForm({
   people?: Person[];
   facilities?: Option[];
   areas?: Area[];
+  staffByFacility?: Record<string, Person[]>;
+  dutyByFacility?: Record<string, string[]>;
+  homeFacilityId?: string;
 }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isEdit = Boolean(workOrder?.id);
+  // The facility the job is for (the chosen one, or the person's own) decides who is listed and ticked under Copy to.
+  const [chosenFacility, setChosenFacility] = useState("");
+  const copyFacility = chosenFacility || (facilities.length === 1 ? facilities[0].id : homeFacilityId);
   const superior = role !== undefined && role !== "technician";
   const technicians = people.filter((person) => person.role === "technician");
   const input = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm";
@@ -88,11 +98,11 @@ export default function WorkOrderForm({
         <div className="grid gap-4 rounded-lg border border-violet-200 bg-violet-50 p-4 sm:grid-cols-2">
           <p className="text-sm text-violet-900 sm:col-span-2">You are creating this because the Technician is unavailable. Assign the Technician who will witness the work. You cannot approve a Work Order you created.</p>
           <div><label className="mb-1 block text-sm font-medium">Technician 1 (does and records the work)</label><select name="assigned_technician_id" className={input} defaultValue=""><option value="">Assign later (required before submission)</option>{technicians.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></div>
-          {facilities.length > 1 && <div><label className="mb-1 block text-sm font-medium">Facility</label><select name="facility_id" className={input} defaultValue=""><option value="">From the asset or my membership</option>{facilities.map((facility) => <option key={facility.id} value={facility.id}>{facility.name}</option>)}</select></div>}
+          {facilities.length > 1 && <div><label className="mb-1 block text-sm font-medium">Facility</label><select name="facility_id" className={input} defaultValue="" onChange={(event) => setChosenFacility(event.target.value)}><option value="">From the asset or my membership</option>{facilities.map((facility) => <option key={facility.id} value={facility.id}>{facility.name}</option>)}</select></div>}
         </div>
       )}
       {!isEdit && !superior && facilities.length > 1 && (
-        <div><label className="mb-1 block text-sm font-medium">Facility</label><select name="facility_id" className={input} defaultValue=""><option value="">From the asset or my membership</option>{facilities.map((facility) => <option key={facility.id} value={facility.id}>{facility.name}</option>)}</select></div>
+        <div><label className="mb-1 block text-sm font-medium">Facility</label><select name="facility_id" className={input} defaultValue="" onChange={(event) => setChosenFacility(event.target.value)}><option value="">From the asset or my membership</option>{facilities.map((facility) => <option key={facility.id} value={facility.id}>{facility.name}</option>)}</select></div>
       )}
       {!isEdit && areas.length > 0 && (
         <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
@@ -131,17 +141,7 @@ export default function WorkOrderForm({
         <div><label className="mb-1 block text-sm font-medium">Confidence score (0–1)</label><input type="number" min="0" max="1" step="0.001" name="confidence_score" className={input} defaultValue={String(value("confidence_score"))} /></div>
       </div>
       <div><label className="mb-1 block text-sm font-medium">Recommended action</label><textarea rows={2} name="recommended_action" className={input} defaultValue={String(value("recommended_action"))} /></div>
-      {!isEdit && people.length > 0 && (
-        <fieldset className="rounded-lg border border-slate-200 p-4">
-          <legend className="px-1 text-sm font-medium">Copy to (notified at each stage and on invoice upload)</legend>
-          <p className="text-xs text-slate-500">Finance is copied automatically when the Work Order is Completed.</p>
-          <div className="mt-2 grid max-h-56 gap-1 overflow-y-auto sm:grid-cols-2">
-            {people.filter((person) => !["technician", "finance"].includes(person.role)).map((person) => (
-              <label key={person.id} className="flex min-h-10 items-center gap-3 text-sm"><input type="checkbox" name="copied_party_ids" value={person.id} />{person.name} <span className="text-slate-500">· {operationalLabel(person.role)}</span></label>
-            ))}
-          </div>
-        </fieldset>
-      )}
+      {!isEdit && <CopyTo facilityId={copyFacility} staffByFacility={staffByFacility} dutyByFacility={dutyByFacility} others={people.filter((person) => !["technician", "finance"].includes(person.role))} />}
       <div><label className="mb-1 block text-sm font-medium">Internal notes</label><textarea rows={2} name="internal_notes" className={input} defaultValue={String(value("internal_notes"))} /></div>
       </div>
       </details>

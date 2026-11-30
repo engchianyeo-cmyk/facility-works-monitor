@@ -27,7 +27,7 @@ describe("M36 Daily round (owner D-67 D-G)", () => {
   });
 
   it("leaves every decision to the database and links the pages", () => {
-    for (const [file, rpc] of [["record", "record_daily_round_item"], ["complete", "complete_daily_round"], ["start", "create_daily_round"], ["settings", "set_daily_round_settings"], ["check", "save_daily_round_check"], ["item", "save_daily_round_item"]]) {
+    for (const [file, rpc] of [["record", "record_round_item"], ["complete", "complete_round_record"], ["start", "create_round_record"], ["weekly", "record_weekly_check"], ["fault", "report_round_fault"], ["settings", "set_daily_round_settings"], ["check", "save_daily_round_check"], ["item", "save_daily_round_item"]]) {
       const route = read(`app/api/daily-round/${file}/route.ts`);
       expect(route).toContain(`rpc("${rpc}"`);
       expect(route).not.toContain("createAdminClient");

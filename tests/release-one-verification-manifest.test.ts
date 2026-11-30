@@ -18,7 +18,7 @@ describe("canonical non-Production Release-1 migration manifest", () => {
       ...migrations.map((name) => `supabase/migrations/${name}`),
     ]);
     expect(manifest.at(-1)).toBe(
-      "supabase/migrations/20261130130000_facility_manager_pm_mode.sql",
+      "supabase/migrations/20261201120000_round_records.sql",
     );
   });
 

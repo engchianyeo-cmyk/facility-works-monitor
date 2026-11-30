@@ -362,6 +362,11 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const actualTimesEditable = order.assigned_technician_id === identity.userId && ["assigned", "in_progress", "completed"].includes(status);
   const showActualTimes = actualTimesEditable || Boolean(actualTimes.started) || ["in_progress", "completed", "reviewed", "closed"].includes(status);
   const copiedEditable = !["closed", "cancelled"].includes(status) && (isPreparer(context) || isApprovalAuthority(identity.role));
+  // M42: a fault reported from the Daily round or weekly checks names its checklist record.
+  const raisedFromId = (order as { raised_from_round_id?: string | null }).raised_from_round_id ?? null;
+  const { data: raisedFrom } = raisedFromId
+    ? await supabase.from("round_records").select("number,kind,period_start").eq("id", raisedFromId).maybeSingle()
+    : { data: null as { number: string; kind: string; period_start: string } | null };
   const fieldFacilityPermission = order.facility_id
     ? await supabase.rpc("field_work_facility_permitted", { p_facility_id: order.facility_id })
     : { data: false };
@@ -802,7 +807,13 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         </details>
       </section>
 
+      {raisedFrom && <section className="rounded-xl border-2 border-amber-300 bg-amber-50 p-5 shadow-sm" data-testid="raised-from-round">
+        <h2 className="text-lg font-black text-amber-950">Raised from {raisedFrom.kind === "weekly" ? "the weekly checks" : "the Daily round"}</h2>
+        <p className="mt-1 text-sm text-amber-900">This fault was found on {raisedFrom.number}. The checklist is kept separately as its own record.</p>
+        <Link href={`/daily-round?facility=${order.facility_id}&date=${raisedFrom.period_start}`} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-amber-700 px-4 text-sm font-black text-white">Open {raisedFrom.number}</Link>
+      </section>}
       {order.daily_round_date && <section className="rounded-xl border-2 border-blue-300 bg-blue-50 p-5 shadow-sm">
+        {/* Until 1 Dec 2026 the Daily round was a Work Order; it is now its own checklist record (M42). */}
         <h2 className="text-lg font-black text-blue-950">Daily round</h2>
         <p className="mt-1 text-sm text-blue-900">Routine daily checks: no permit, method statement, risk assessment or quotation. Record each item on the Daily round page; the round closes when every item is recorded.</p>
         <Link href={`/daily-round?facility=${order.facility_id}&date=${order.daily_round_date}`} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-blue-700 px-4 text-sm font-black text-white">Open the checklist</Link>

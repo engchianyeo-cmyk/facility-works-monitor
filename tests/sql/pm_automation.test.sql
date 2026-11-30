@@ -60,7 +60,9 @@ select pg_temp.assert_true(exists(select 1 from public.facility_settings_history
 -- Full for critical only: on the due day the pump (critical) gets its Work Order; the AHU (high) does not.
 select set_config('request.jwt.claim.sub','',true), set_config('request.jwt.claims','',true);
 select public.pm_daily_run(public.pm_business_date()+10) as run3 \gset
-select pg_temp.assert_true((select count(*) from public.work_orders w join public.pm_occurrences o on o.id=w.pm_occurrence_id where o.asset_id=pg_temp.u(201))>=1,'the critical pump gets its Work Orders: '||:'run3');
+-- M42 (owner, 30 Nov 2026): a weekly task is on the weekly check, not a Work Order, even for critical equipment.
+select pg_temp.assert_true((select count(*) from public.work_orders w join public.pm_occurrences o on o.id=w.pm_occurrence_id where o.asset_id=pg_temp.u(201))=0
+  and exists(select 1 from public.round_records where facility_id=pg_temp.u(102) and kind='weekly'),'the critical weekly pump run is on the weekly check, not a Work Order: '||:'run3');
 select pg_temp.assert_true((select count(*) from public.work_orders w join public.pm_occurrences o on o.id=w.pm_occurrence_id where o.asset_id=pg_temp.u(202))=0,'the AHU stays a plan');
 select pg_temp.assert_true(exists(select 1 from public.activity_logs where action='pm_daily_run'),'each run is logged');
 

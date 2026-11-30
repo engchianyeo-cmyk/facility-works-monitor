@@ -93,3 +93,42 @@ describe("Printing and what Technicians can open (owner, 30 Nov 2026)", () => {
     expect(read("components/site-header.tsx")).toContain("print:hidden");
   });
 });
+
+describe("Ollie brings back today's Daily round (owner, 30 Nov 2026)", () => {
+  it("recognises questions about the Daily round or the daily checklist", async () => {
+    const { asksAboutDailyRound } = await import("@/lib/help/daily-round-answer");
+    expect(asksAboutDailyRound("bring me the daily checklist which was done halfway")).toBe(true);
+    expect(asksAboutDailyRound("where is my daily round")).toBe(true);
+    expect(asksAboutDailyRound("open today's routine check")).toBe(true);
+    expect(asksAboutDailyRound("who is on duty")).toBe(false);
+  });
+  it("shows a link to the round with its progress", () => {
+    const panel = readFileSync("components/help/help-panel.tsx", "utf8");
+    expect(panel).toContain('data-testid="ollie-daily-round"');
+    expect(readFileSync("app/api/assistant/daily-round/route.ts", "utf8")).toContain("/daily-round?facility=");
+  });
+});
+
+describe("Checklists and faults (M42, owner 30 Nov 2026)", () => {
+  it("Ollie explains out-of-range readings, reporting a fault and the record", () => {
+    expect(searchHelp("the reading is outside the range").map((f) => f.id)).toContain("round-out-of-range");
+    expect(searchHelp("how do I report a fault from the daily round").map((f) => f.id)).toContain("round-fault");
+    expect(searchHelp("is the daily round a work order").map((f) => f.id)).toContain("round-is-not-work-order");
+    expect(stepsFor(guideForPath("/daily-round")!, "technician").join(" ")).toContain("Report this fault");
+  });
+  it("the checklist reports faults in place and shows the weekly checks", () => {
+    expect(readFileSync("components/daily-round/round-checklist.tsx", "utf8")).toContain("<FaultReport");
+    expect(readFileSync("components/daily-round/weekly-checklist.tsx", "utf8")).toContain("<FaultReport");
+    expect(readFileSync("app/daily-round/page.tsx", "utf8")).toContain("This week&apos;s checks");
+    expect(readFileSync("app/work-orders/[id]/page.tsx", "utf8")).toContain('data-testid="raised-from-round"');
+  });
+});
+
+describe("Ollie coordinates faults from the round (owner, 30 Nov 2026)", () => {
+  it("recognises questions about today's faults and the weekly checks", async () => {
+    const { asksAboutDailyRound } = await import("@/lib/help/daily-round-answer");
+    expect(asksAboutDailyRound("what faults were raised today")).toBe(true);
+    expect(asksAboutDailyRound("open the weekly checks")).toBe(true);
+    expect(readFileSync("components/help/help-panel.tsx", "utf8")).toContain("not reported as a fault yet");
+  });
+});

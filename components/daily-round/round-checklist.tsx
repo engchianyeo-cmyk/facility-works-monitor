@@ -1,15 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { rangeText, readingStatus, roundProgress, type RoundCheck, type RoundResult } from "@/lib/daily-round";
+import FaultReport from "@/components/daily-round/fault-report";
+import { faultTitle, rangeText, readingStatus, roundProgress, type RoundCheck, type RoundResult } from "@/lib/daily-round";
 
 type Draft = { ok: boolean | null; reading: string; note: string };
 
 /** M36: tick off the Daily round, item by item; each answer is saved straight away.
- *  M38: each reading shows its normal range; outside it the Technician is warned, and OK needs a reason. */
-export default function RoundChecklist({ workOrderId, checks, results, canRecord, closed }: { workOrderId: string; checks: RoundCheck[]; results: RoundResult[]; canRecord: boolean; closed: boolean }) {
+ *  M38: each reading shows its normal range; outside it the Technician is warned, and OK needs a reason.
+ *  M42: the round is its own record; a Not OK item (or a reading outside its range) can be reported as a fault right
+ *  under the item, as a Draft Work Order, and the Technician carries on with the round. */
+export default function RoundChecklist({ recordId, recordNumber, checks, results, canRecord, closed }: { recordId: string; recordNumber: string; checks: RoundCheck[]; results: RoundResult[]; canRecord: boolean; closed: boolean }) {
   const router = useRouter();
   const initial = useMemo(() => Object.fromEntries(results.map((r) => [r.item_id, { ok: r.ok, reading: r.reading ?? "", note: r.note ?? "" }])), [results]);
   const [drafts, setDrafts] = useState<Record<string, Draft>>(initial);
@@ -18,6 +20,9 @@ export default function RoundChecklist({ workOrderId, checks, results, canRecord
   const [error, setError] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
   const [done, setDone] = useState<string | null>(null);
+  const [faults, setFaults] = useState<Record<string, { id: string; number: string | null }>>(
+    Object.fromEntries(results.filter((r) => r.fault_work_order_id).map((r) => [r.item_id, { id: r.fault_work_order_id as string, number: r.fault_number ?? null }])));
+  const [faulty, setFaulty] = useState<Record<string, boolean>>(Object.fromEntries(results.map((r) => [r.item_id, !r.ok || Boolean(r.out_of_range)])));
   const editable = canRecord && !closed;
   const progress = roundProgress(checks, checks.flatMap((c) => c.items).filter((i) => saved[i.id]).map((i) => ({ item_id: i.id, ok: drafts[i.id]?.ok ?? true, reading: null, note: null, recorded_at: "" })));
 
@@ -30,19 +35,21 @@ export default function RoundChecklist({ workOrderId, checks, results, canRecord
     const current = { ...draft(id), ok };
     setDrafts((d) => ({ ...d, [id]: current }));
     setBusy(id); setError((e) => ({ ...e, [id]: "" }));
-    const response = await fetch("/api/daily-round/record", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ work_order_id: workOrderId, item_id: id, ok, reading: current.reading, note: current.note }) });
-    const body = await response.json().catch(() => ({})) as { error?: string };
+    const response = await fetch("/api/daily-round/record", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ record_id: recordId, item_id: id, ok, reading: current.reading, note: current.note }) });
+    const body = await response.json().catch(() => ({})) as { error?: string; fault?: boolean };
     setBusy("");
     if (!response.ok) { setError((e) => ({ ...e, [id]: body.error ?? "Not saved." })); setSaved((s) => ({ ...s, [id]: false })); return; }
     setSaved((s) => ({ ...s, [id]: true }));
+    setFaulty((f) => ({ ...f, [id]: Boolean(body.fault) }));
   }
   async function complete() {
     setBusy("complete");
-    const response = await fetch("/api/daily-round/complete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ work_order_id: workOrderId, note }) });
+    const response = await fetch("/api/daily-round/complete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ record_id: recordId, note }) });
     const body = await response.json().catch(() => ({})) as { error?: string; faults?: number };
     setBusy("");
     if (!response.ok) { setDone(body.error ?? "The round could not be completed."); return; }
-    setDone(body.faults ? `Round completed with ${body.faults} item(s) Not OK. Report each fault as a Work Order.` : "Round completed. Everything was OK.");
+    const unreported = Object.keys(faulty).filter((id) => faulty[id] && !faults[id]).length;
+    setDone(body.faults ? `Round completed with ${body.faults} item(s) Not OK${unreported ? ` — ${unreported} not reported as a fault yet` : ", each reported as a fault"}.` : "Round completed. Everything was OK.");
     router.refresh();
   }
 
@@ -77,6 +84,12 @@ export default function RoundChecklist({ workOrderId, checks, results, canRecord
                     {d.ok === false && <label className="mt-1 block text-sm">What is wrong *<input value={d.note} disabled={!editable} onChange={(e) => change(item.id, { note: e.target.value })} className="mt-1 min-h-11 w-full rounded-lg border p-2" /></label>}
                     {askWhyOk && <label className="mt-1 block text-sm">Why it is still OK *<input value={d.note} disabled={!editable} onChange={(e) => change(item.id, { note: e.target.value })} placeholder="e.g. door open for loading, back in range in 10 min" className="mt-1 min-h-11 w-full rounded-lg border p-2" /></label>}
                     {error[item.id] && <p role="alert" className="mt-1 text-sm font-semibold text-red-700">{error[item.id]}</p>}
+                    {saved[item.id] && (faulty[item.id] || faults[item.id]) && (canRecord || faults[item.id]) && (
+                      <FaultReport recordId={recordId} itemId={item.id} reported={faults[item.id] ?? null}
+                        defaultTitle={faultTitle(check.equipment || check.title, item.label, d.reading, normal, item.unit)}
+                        defaultDescription={`Found on ${recordNumber}: ${item.label}${d.reading ? ` ${d.reading}${item.unit ? ` ${item.unit}` : ""}` : ""}${normal ? ` (normal ${normal})` : ""}. ${d.note}`.trim()}
+                        onReported={(wo) => setFaults((f) => ({ ...f, [item.id]: wo }))} />
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     <button type="button" disabled={!editable || busy === item.id || status === "not-number" || (outside && d.note.trim().length < 3)} title={outside && d.note.trim().length < 3 ? "Outside the normal range: say why it is still OK first" : undefined} onClick={() => void save(item.id, true)} className={`min-h-11 rounded-lg px-4 text-sm font-black ${d.ok === true && saved[item.id] ? "bg-emerald-700 text-white" : "border border-emerald-600 text-emerald-800"} disabled:opacity-60`}>OK</button>
@@ -95,7 +108,13 @@ export default function RoundChecklist({ workOrderId, checks, results, canRecord
           <button type="button" disabled={!progress.complete || busy === "complete"} onClick={() => void complete()} className="mt-3 min-h-11 rounded-lg bg-blue-700 px-5 font-black text-white disabled:opacity-50">{busy === "complete" ? "Completing…" : progress.complete ? "Complete the round" : `Record all items to complete (${progress.total - progress.done} left)`}</button>
         </div>
       )}
-      {done && <p role="status" className="rounded-lg border border-slate-200 bg-white p-3 text-sm font-semibold">{done} <Link href="/work-orders/new" className="text-blue-700 underline">Report a fault</Link></p>}
+      {done && <p role="status" className="rounded-lg border border-slate-200 bg-white p-3 text-sm font-semibold">{done}</p>}
+      {Object.keys(faults).length > 0 && (
+        <section className="rounded-xl border border-red-200 bg-red-50 p-4" aria-label="Faults raised from this round">
+          <h3 className="font-black text-red-900">Faults raised from this round</h3>
+          <ul className="mt-1 list-disc pl-5 text-sm">{Object.entries(faults).map(([id, wo]) => <li key={id}><a href={`/work-orders/${wo.id}`} className="font-bold text-red-900 underline">{wo.number ?? "Work Order"}</a> — {checks.flatMap((c) => c.items).find((i) => i.id === id)?.label}: add a photo and the location star, then submit.</li>)}</ul>
+        </section>
+      )}
     </div>
   );
 }

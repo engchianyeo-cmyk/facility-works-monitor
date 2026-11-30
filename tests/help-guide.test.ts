@@ -72,7 +72,9 @@ describe("D-58 built-in Help guide", () => {
     // 23 Nov 2026: the sixth is Ollie's staff lookup (own facilities only), still inside FMWorks.
     expect(panel).toContain("fetch(`/api/assistant/people?q=");
     expect(panel).toContain("fetch(`/api/assistant/sla?q=");
-    expect(panel.match(/fetch\(/g)?.length).toBe(7);
+    // 30 Nov 2026: the eighth is today's Daily round link and progress.
+    expect(panel).toContain("fetch(`/api/assistant/daily-round?q=");
+    expect(panel.match(/fetch\(/g)?.length).toBe(8);
     expect(panel).toContain("if (!aiEnabled");
   });
 });
