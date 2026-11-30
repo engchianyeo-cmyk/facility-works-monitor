@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentIdentity } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { currentNoticeIds, noticeText, waitingForReader } from "@/lib/notices";
+import { currentNoticeIds, noticeText, pmModeNoticeText, waitingForReader } from "@/lib/notices";
 import { workOrderStatusLabel } from "@/lib/product-terminology";
 import NoticesList, { type NoticeItem } from "@/components/notices/notices-list";
 import { emailStatusLabel } from "@/lib/notifications/email-rules";
@@ -32,13 +32,13 @@ export default async function MyNoticesPage({ searchParams }: { searchParams: Pr
   // D-82 (22 Nov 2026): notices by facility, with the unread count on each facility button.
   const scope = await facilityScope(supabase, identity, typeof requested === "string" ? requested : null);
   const { data, error } = await supabase.from("notification_outbox")
-    .select("id,work_order_id,event_type,created_at,read_at,delivery_status,result_code")
+    .select("id,work_order_id,facility_id,event_type,created_at,read_at,delivery_status,result_code,payload")
     .eq("recipient_profile_id", identity.userId).order("created_at", { ascending: false }).limit(300);
-  const all = (data ?? []) as Array<{ id: string; work_order_id: string | null; event_type: string; created_at: string; read_at: string | null; delivery_status: string; result_code: string | null }>;
+  const all = (data ?? []) as Array<{ id: string; work_order_id: string | null; facility_id: string | null; event_type: string; created_at: string; read_at: string | null; delivery_status: string; result_code: string | null; payload: Record<string, unknown> | null }>;
   // D-42: repeats of the same notice for the same Work Order show once, with the latest time (newest rows come first).
   const groups = new Map<string, { row: (typeof all)[number]; ids: string[]; read: boolean }>();
   for (const row of all) {
-    const key = row.event_type === "finance_daily_reminder" ? row.id : `${row.work_order_id}|${row.event_type}`;
+    const key = row.event_type === "finance_daily_reminder" || row.event_type === "pm_mode_changed" ? row.id : `${row.work_order_id}|${row.event_type}`;
     const group = groups.get(key);
     if (group) { group.ids.push(row.id); group.read &&= Boolean(row.read_at); } else groups.set(key, { row, ids: [row.id], read: Boolean(row.read_at) });
   }
@@ -55,19 +55,25 @@ export default async function MyNoticesPage({ searchParams }: { searchParams: Pr
   const orderOf = new Map((orders ?? []).map((row) => [(row as { id: string }).id, row as { id: string; work_order_number: string | null; title: string; status: string; assigned_technician_id: string | null; in_house_work: boolean | null; second_technician_id: string | null; facility_id: string | null }]));
   // D-43 (9 Nov 2026): the most current notices first; superseded and finished ones under Earlier notices.
   const current = currentNoticeIds(all, (workOrderId) => orderOf.get(workOrderId)?.status);
-  const facilityOfNotice = (workOrderId: string | null) => (workOrderId ? orderOf.get(workOrderId)?.facility_id ?? null : null);
+  const facilityOfWorkOrder = (workOrderId: string | null) => (workOrderId ? orderOf.get(workOrderId)?.facility_id ?? null : null);
+  const facilityOfNotice = (row: { work_order_id: string | null; facility_id: string | null }) => row.facility_id ?? facilityOfWorkOrder(row.work_order_id);
   const unreadByFacility: Record<string, number> = {};
   for (const { row, read } of rows) {
-    const facility = facilityOfNotice(row.work_order_id);
+    const facility = facilityOfNotice(row);
     if (facility && !read && current.has(row.id)) unreadByFacility[facility] = (unreadByFacility[facility] ?? 0) + 1;
   }
   // Notices with no facility (e.g. the daily payment reminder) stay in every view.
-  const shown = scope.current === "all" ? rows : rows.filter(({ row }) => { const facility = facilityOfNotice(row.work_order_id); return !facility || facility === scope.current; });
+  const shown = scope.current === "all" ? rows : rows.filter(({ row }) => { const facility = facilityOfNotice(row); return !facility || facility === scope.current; });
   const items: NoticeItem[] = shown.map(({ row, ids, read }) => {
     const emailStatus = emailStatusLabel(row.delivery_status, row.result_code);
     if (row.event_type === "finance_daily_reminder") {
       return { id: row.id, ids, repeats: 1, createdAt: row.created_at, read, emailStatus, workOrderId: null, workOrderLabel: "Daily payment reminder",
         text: "invoices to confirm and payments due or overdue", href: "/finance/register", waiting: false, current: current.has(row.id), statusLabel: null };
+    }
+    if (row.event_type === "pm_mode_changed") {
+      return { id: row.id, ids, repeats: 1, createdAt: row.created_at, read, emailStatus, workOrderId: null,
+        workOrderLabel: `Planned maintenance setting · ${String(row.payload?.facility ?? "facility")}`,
+        text: pmModeNoticeText(row.payload), href: "/maintenance-plan", waiting: false, current: current.has(row.id), statusLabel: null };
     }
     const order = row.work_order_id ? orderOf.get(row.work_order_id) : undefined;
     const meaning = noticeText(row.event_type);

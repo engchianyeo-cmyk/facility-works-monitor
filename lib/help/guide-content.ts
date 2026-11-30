@@ -282,6 +282,7 @@ export const PAGE_GUIDES: readonly PageGuide[] = [
     title: "Preventive maintenance",
     intro: "Planned servicing (for example quarterly chiller service): what is due and when.",
     steps: { all: ["Open a plan to see its schedule and the Work Orders it created.", "Due servicing becomes a Work Order like any other job."] },
+    related: ["pm-settings", "pm-settings-who"],
   },
   {
     id: "daily-round",
@@ -296,6 +297,20 @@ export const PAGE_GUIDES: readonly PageGuide[] = [
     },
   },
   {
+    id: "roster",
+    paths: ["/roster"],
+    title: "Duty roster",
+    intro: "Who is on duty now and on each shift: day 07:00–19:00, night 19:00–07:00. Each crew is a Supervisor and two Technicians and works 2 days, 2 nights, then 4 off; FMWorks pairs the Technicians afresh each month.",
+    steps: {
+      all: ["The green box shows who is on duty now and who comes on next.", "Use Previous and Next to see other weeks; your own shifts are marked \"you\".", "To swap a shift, ask your Facility Manager — he changes the roster."],
+      facility_manager: ["Choose how to roster: Automatic (FMWorks makes every shift from four crews) or Manual (you assign each shift yourself).", "Automatic: in Set up the roster pick the start date (crew A's first day shift), a Supervisor for each crew A–D, tick the Technicians (eight for two per shift), give a reason and save.", "Change a single shift with Change under it: pick the Supervisor and one or two Technicians, give a reason, Save shift.", "Manual: press \"Stop automatic roster — assign shifts myself\"; the next eight weeks are copied as a start. Shifts marked Not assigned still need people.", "Ask Ollie \"is my facility ready for a roster?\" to check you have enough Supervisors and Technicians."],
+      facility_administrator: ["Choose Automatic (four crews) or Manual (assign each shift); set up the crews or press \"Roster this facility by hand\".", "Change a single shift with Change under it; every change needs a reason and is logged."],
+      administrator: ["Choose Automatic (four crews) or Manual (assign each shift); set up the crews or press \"Roster this facility by hand\".", "Change a single shift with Change under it; every change needs a reason and is logged."],
+    },
+    roleStepsOnly: true,
+    related: ["roster-not-enough", "roster-wont-save", "roster-back-to-back", "roster-pairs"],
+  },
+  {
     id: "facility-team",
     paths: ["/facility-team"],
     title: "Our team",
@@ -308,11 +323,12 @@ export const PAGE_GUIDES: readonly PageGuide[] = [
     title: "Maintenance plan",
     intro: "Equipment by daily, weekly, monthly, quarterly, six-monthly and annual checks, the Technician responsible for each task, and the O&M manual to cross-reference.",
     steps: {
-      all: ["Pick a tab (Daily, Weekly, …) or search for the equipment.", "Open the O&M manual link to read the manufacturer's instructions before the check.", "Tick Only my tasks to see what you are responsible for."],
+      all: ["Pick a tab (Daily, Weekly, …), choose the equipment from the Equipment list, or type a task or location.", "The Planned maintenance setting box says whether FMWorks creates the Work Orders by itself (Off, Plan only, Full for critical equipment only, Full).", "Open the O&M manual link to read the manufacturer's instructions before the check.", "Tick Only my tasks to see what you are responsible for."],
       supervisor: ["Choose the Technician in the Technician responsible box; new Work Orders from that task go to them.", "Upload O&M manual (PDF) files the manual with the equipment for everyone at the facility."],
-      facility_manager: ["Choose the Technician in the Technician responsible box; new Work Orders from that task go to them.", "Upload O&M manual (PDF) files the manual with the equipment."],
-      administrator: ["Assign Technicians and file O&M manuals for any facility.", "Daily checks marked Draft are proposed and wait for your decision."],
+      facility_manager: ["Choose the Technician in the Technician responsible box; new Work Orders from that task go to them.", "Upload O&M manual (PDF) files the manual with the equipment.", "Change your facility's planned maintenance setting under Planned maintenance setting › Change the setting: choose, give a reason, Save. The Super-Administrator is told."],
+      administrator: ["Assign Technicians and file O&M manuals for any facility.", "Daily checks marked Draft are proposed and wait for your decision.", "Change any facility's planned maintenance setting with a reason; its Facility Manager is told."],
     },
+    related: ["pm-settings", "pm-settings-who", "om-manual", "print"],
   },
   {
     id: "assistant-admin",
@@ -399,6 +415,16 @@ export const STAGE_GUIDES: Readonly<Record<string, StageGuide>> = {
 };
 
 export const FAQS: readonly Faq[] = [
+  { id: "print", question: "How do I print the maintenance tasks, the Daily round or the roster?", answer: "Maintenance plan: choose the tab (Daily, Weekly, Monthly …), the equipment or Only my tasks, then press Print — what is shown is printed with what is checked and who does it. Daily round: Print checklist (paper form) prints every check with its Normal range and boxes to write in; enter the results in FMWorks the same day. Duty roster: Print this week (use Next for later weeks). A manual: open it and print from the PDF viewer, or Download it first.", keywords: ["print", "printing", "paper", "printout", "daily", "weekly", "monthly", "roster", "checklist", "manual"] },
+  { id: "tech-manual-sla", question: "Where do I find the equipment manual and the SLA times?", answer: "Manuals: Maintenance plan › the task › O&M manual and documents — click the title to read it or Download to keep a copy (once a Supervisor or the Facility Manager has filed it). SLA: Site SLA in the top menu shows how fast each priority must be acknowledged, attended, made safe and fixed; each Work Order also shows its own countdown (green on track, amber 75% used, red missed).", keywords: ["manual", "download", "o&m", "where", "find", "technician", "how fast"] },
+  { id: "pm-settings", question: "What do Off, Plan only, Full for critical equipment only and Full mean?", answer: "They decide whether FMWorks creates the maintenance Work Orders by itself. Off: nothing is planned or created; the plan stays on file. Plan only: dates and reminders show, but no Work Orders are created (create them by hand) and nothing counts as overdue. Full for critical equipment only: Work Orders are created automatically on the due day for critical equipment (e.g. chillers, cold rooms, fire pumps); the rest stays a plan. Full: a Work Order is created automatically for every task when it falls due, already assigned, and overdue work is tracked. In every setting the plan covers the next month and weekend dates move to Friday or Monday; the Daily round is created every day unless the setting is Off.", keywords: ["plan only", "full", "critical", "off", "setting", "planned maintenance setting", "automatic", "work orders created", "pm mode", "mode"] },
+  { id: "pm-settings-who", question: "Who can change the planned maintenance setting?", answer: "The Facility Manager for his own facility, and the Super-Administrator for every facility: Maintenance plan › Planned maintenance setting › Change the setting, choose, give a reason (at least 5 characters) and Save. The change and reason are recorded, and the other one is told in Notices. Everyone else at the facility sees which setting is in use but cannot change it.", keywords: ["who", "change", "setting", "planned maintenance setting", "plan only", "full", "critical", "facility manager", "super administrator", "pm mode"] },
+  { id: "om-manual", question: "What does \"No manual filed yet\" mean?", answer: "Nobody has uploaded that equipment's O&M (Operation and Maintenance) manual into FMWorks yet. A Supervisor, the Facility Manager or the Super-Administrator uploads the PDF on the Maintenance plan (Upload O&M manual); the Technician then opens it from the task before doing the check.", keywords: ["manual", "o&m", "no manual", "filed", "upload", "pdf", "operation and maintenance"] },
+  { id: "roster-not-enough", question: "I don't have enough people for the automatic roster.", answer: "The automatic roster needs 4 Supervisors (one per crew) and at least 8 Technicians (two per shift). Ask the Super-Administrator to add staff in Users. Until then roster by hand: Duty roster › \"Roster this facility by hand\" (or \"Stop automatic roster\"), then assign each shift with Change. One Technician on a shift is allowed only where the facility has too few.", keywords: ["roster", "enough", "not enough", "supervisors", "technicians", "eight", "four", "crew", "manual", "ready"], roles: ["facility_manager", "facility_administrator", "administrator"] },
+  { id: "roster-wont-save", question: "The roster will not save.", answer: "Read the red line under the form: it says what is wrong. Usually a crew has no Supervisor, the same person is picked twice, someone is not on this facility's staff (add them in Users first), fewer than eight Technicians are ticked for the automatic roster, or no reason is given. A shift that is already over cannot be changed.", keywords: ["roster", "save", "won't save", "cannot save", "error", "refused", "set up", "shift"], roles: ["facility_manager", "facility_administrator", "administrator"] },
+  { id: "roster-back-to-back", question: "It says someone would work two shifts back to back.", answer: "No one may work a day shift and the night next to it (24 hours without rest). Choose someone else, or first change the shift next to it so that person is free.", keywords: ["back to back", "24 hours", "rest", "two shifts", "roster", "shift"] },
+  { id: "roster-pairs", question: "How are the Technicians paired, and when does it change?", answer: "In Automatic, FMWorks pairs the Technicians afresh each month so everyone works with everyone (with eight Technicians, all pairs within seven months). The Supervisor stays with his crew. A crew keeps its pair for its whole 2 days and 2 nights, even across a month end. Shifts set by hand are kept as set.", keywords: ["pair", "paired", "partner", "rotate", "rotation", "month", "crew", "roster"] },
+  { id: "roster-manual-automatic", question: "Automatic or Manual roster — what is the difference?", answer: "Automatic: FMWorks makes every shift from the four crews; you can still change single shifts. Manual: you assign the Supervisor and Technicians of each shift yourself; switching copies the next eight weeks as a start, and later shifts show Not assigned until you fill them. Switching back to Automatic lets FMWorks take over from the next shift (your hand-set shifts are kept on record).", keywords: ["manual", "automatic", "auto", "stop", "roster", "by hand", "myself", "assign"] },
   { id: "two-accounts", question: "I was signed out, or a button does nothing.", answer: "Two accounts in the same browser sign each other out. Use your own device, another browser or a private window for each person.", keywords: ["signed out", "logout", "log out", "browser", "private", "incognito", "button nothing"] },
   { id: "cant-see-facility", question: "I can't see my facility, drawing or Work Orders.", answer: "Your account may not be staff of the facility yet. Ask your Facility Administrator or the Super-Administrator to add you under Facilities › Add a staff member. A new facility also has no Work Orders until the first one is created.", keywords: ["facility", "drawing", "empty", "no work orders", "can't see", "cannot see", "missing", "staff"] },
   { id: "first-password", question: "Every page sends me back to sign in.", answer: "A new account must set its own password first. After Sign in, the Set your password page opens; save a new password of at least 12 characters. Also check you are not signed in as someone else in the same browser.", keywords: ["sign in", "login", "password", "first time", "redirect", "back to sign in"] },

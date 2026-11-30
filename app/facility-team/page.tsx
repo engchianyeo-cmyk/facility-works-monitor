@@ -1,5 +1,8 @@
 import { redirect } from "next/navigation";
 import { getCurrentIdentity } from "@/lib/auth";
+import OnDutyCard from "@/components/roster/on-duty-card";
+import { onDuty } from "@/lib/roster";
+import { createClient } from "@/lib/supabase/server";
 import { loadFacilityTeams, TEAM_ROLES, type TeamPerson, type TeamTier } from "@/lib/facility-team";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +12,8 @@ export default async function FacilityTeamPage() {
   const identity = await getCurrentIdentity();
   if (!identity) redirect("/login?next=/facility-team");
   const { teams, available, superAdmins } = await loadFacilityTeams({ userId: identity.userId, role: identity.role });
+  const supabase = await createClient();
+  const duties = await Promise.all(teams.map((team) => onDuty(supabase, team.id)));
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">
       <p className="text-xs font-black uppercase tracking-widest text-blue-700">Our team</p>
@@ -26,6 +31,7 @@ export default async function FacilityTeamPage() {
           <section key={team.id} id={`facility-${team.id}`} aria-labelledby={`title-${team.id}`} className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 id={`title-${team.id}`} className="text-2xl font-black text-slate-950">{team.name}</h2>
             {team.address && <p className="text-sm text-slate-500">{team.address}</p>}
+            {duties[teams.indexOf(team)] && <div className="mt-4"><OnDutyCard facility={team.name} duty={duties[teams.indexOf(team)]} compact /></div>}
             <div className="mt-5 grid gap-6 lg:grid-cols-[2fr_1fr]">
               <ol className="relative space-y-4 border-l-2 border-blue-200 pl-5">
                 <Tier tier={{ role: "administrator", title: TEAM_ROLES.administrator.title, duty: `${TEAM_ROLES.administrator.duty} Covers all facilities.`, people: superAdmins }} />
@@ -57,7 +63,9 @@ function TierCard({ tier }: { tier: TeamTier }) {
     <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
       <h3 className="font-black text-slate-950">{tier.title} <span className="text-sm font-bold text-slate-500">· {tier.people.length}</span></h3>
       <p className="mt-0.5 text-sm text-slate-600">{tier.duty}</p>
-      {tier.people.length === 0
+      {tier.role === "approver" && tier.people.length === 0
+        ? <p className="mt-2 text-sm text-slate-700">Approvals are made by the Facility Manager and the Supervisors, each within their approval limit.</p>
+        : tier.people.length === 0
         ? <p className="mt-2 text-sm font-semibold text-amber-800">No one in this role yet.</p>
         : <ul className="mt-2 grid gap-2 sm:grid-cols-2">{tier.people.map((p) => <Person key={p.id} person={p} />)}</ul>}
     </div>

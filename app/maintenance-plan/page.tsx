@@ -5,6 +5,7 @@ import { planFrequency, type PlanDocument, type PlanTask, type PlanTechnician } 
 import { recurrenceLabel } from "@/lib/maintenance/presentation";
 import MaintenancePlanBoard from "@/components/maintenance-plan/maintenance-plan-board";
 import PmModeBanner from "@/components/maintenance/pm-mode-banner";
+import { pmModeEditable } from "@/lib/maintenance/pm-mode-access";
 import FacilityButtons from "@/components/facility-buttons";
 import { facilityScope } from "@/lib/facility-scope-server";
 
@@ -61,6 +62,7 @@ export default async function MaintenancePlanPage({ searchParams }: { searchPara
     const { data: people } = still.length ? await supabase.from("profiles").select("id,display_name").in("id", still) : { data: [] };
     for (const p of people ?? []) names.set(p.id, p.display_name);
   }
+  const canChangeMode = await pmModeEditable(supabase, identity);
   return (
     <main className="mx-auto max-w-7xl px-4 py-8">
       <p className="text-xs font-black uppercase tracking-widest text-blue-700">Maintenance</p>
@@ -68,7 +70,7 @@ export default async function MaintenancePlanPage({ searchParams }: { searchPara
       <p className="mt-2 max-w-3xl text-sm text-slate-600">Equipment by how often it is checked and serviced, the Technician responsible for each task, and the O&amp;M manual to cross-reference. Supervisors and Facility Managers of a facility, and the Super-Administrator, assign Technicians and file manuals.</p>
       {error && <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-800">The maintenance plan could not be loaded. Please refresh.</p>}
       <div className="mt-4"><FacilityButtons facilities={scope.facilities} current={scope.current} /></div>
-      <div className="mt-4"><PmModeBanner facilities={(sites ?? []).map((site) => ({ id: site.id, name: site.name, mode: modeOf.get(site.id) ?? "plan_only" }))} canChange={identity.role === "administrator"} /></div>
+      <div className="mt-4"><PmModeBanner facilities={(sites ?? []).map((site) => ({ id: site.id, name: site.name, mode: modeOf.get(site.id) ?? "plan_only", canChange: canChangeMode(site.id) }))} canChange={false} /></div>
       <MaintenancePlanBoard
         tasks={tasks}
         facilities={(sites ?? []).map(s => ({ id: s.id, name: s.name }))}

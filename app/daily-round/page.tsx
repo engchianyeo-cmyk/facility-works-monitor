@@ -2,7 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentIdentity } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { hhmm, roundLate, roundProgress, type RoundResult } from "@/lib/daily-round";
+import { hhmm, rangeText, roundLate, roundProgress, type RoundResult } from "@/lib/daily-round";
+import PrintButton from "@/components/print-button";
 import { loadChecklist, loadRoundSettings, memberFacilities } from "@/lib/daily-round-data";
 import { workOrderStatusLabel } from "@/lib/product-terminology";
 import RoundChecklist from "@/components/daily-round/round-checklist";
@@ -43,10 +44,11 @@ export default async function DailyRoundPage({ searchParams }: { searchParams: S
       <p className="text-xs font-black uppercase tracking-widest text-blue-700">Maintenance</p>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="mt-1 text-3xl font-black text-slate-950">Daily round</h1>
-        {editor === true && <Link href={`/daily-round/setup?facility=${facility.id}`} className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold">Set up the round and checklist</Link>}
+        <div className="flex flex-wrap gap-2">{checks.length > 0 && <PrintButton label="Print checklist (paper form)" />}
+        {editor === true && <Link href={`/daily-round/setup?facility=${facility.id}`} className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold print:hidden">Set up the round and checklist</Link>}</div>
       </div>
-      <p className="mt-2 max-w-3xl text-sm text-slate-600">Routine daily checks, one Work Order a day. No permit, method statement or risk assessment. Record each item as you go; anything Not OK is reported as its own Work Order.</p>
-      {facilities.length > 1 && <nav aria-label="Facilities" className="mt-4 flex flex-wrap gap-2">{facilities.map((f) => <Link key={f.id} href={`/daily-round?facility=${f.id}`} aria-current={f.id === facility.id ? "page" : undefined} className={`min-h-11 rounded-full px-4 py-2 text-sm font-bold ${f.id === facility.id ? "bg-slate-900 text-white" : "border border-slate-300 bg-white"}`}>{f.name}</Link>)}</nav>}
+      <p className="mt-2 max-w-3xl text-sm text-slate-600 print:hidden">Routine daily checks, one Work Order a day. No permit, method statement or risk assessment. Record each item as you go; anything Not OK is reported as its own Work Order.</p>
+      {facilities.length > 1 && <nav aria-label="Facilities" className="print:hidden mt-4 flex flex-wrap gap-2">{facilities.map((f) => <Link key={f.id} href={`/daily-round?facility=${f.id}`} aria-current={f.id === facility.id ? "page" : undefined} className={`min-h-11 rounded-full px-4 py-2 text-sm font-bold ${f.id === facility.id ? "bg-slate-900 text-white" : "border border-slate-300 bg-white"}`}>{f.name}</Link>)}</nav>}
 
       <section className="mt-5 rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="text-lg font-black">{facility.name} · {new Date(`${date}T00:00:00+08:00`).toLocaleDateString("en-SG", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Singapore" })}</h2>
@@ -65,10 +67,11 @@ export default async function DailyRoundPage({ searchParams }: { searchParams: S
         ) : <p className="mt-3 text-sm text-slate-600">No round on this day.</p>}
       </section>
 
-      {round && checks.length > 0 && <div className="mt-5"><RoundChecklist workOrderId={round.id} checks={checks} results={(results ?? []) as RoundResult[]} canRecord={recorder === true} closed={closed} /></div>}
-      {round && !recorder && !closed && <p className="mt-3 text-sm text-slate-600">Only the Technician of the round, the cover, or the facility&apos;s Supervisor, Approver or Facility Manager can record it.</p>}
+      {checks.length > 0 && <PaperForm checks={checks} />}
+      {round && checks.length > 0 && <div className="mt-5 print:hidden"><RoundChecklist workOrderId={round.id} checks={checks} results={(results ?? []) as RoundResult[]} canRecord={recorder === true} closed={closed} /></div>}
+      {round && !recorder && !closed && <p className="mt-3 text-sm text-slate-600 print:hidden">Only the Technician of the round, the cover, or the facility&apos;s Supervisor, Approver or Facility Manager can record it.</p>}
 
-      <section className="mt-8">
+      <section className="mt-8 print:hidden">
         <h2 className="text-lg font-black">Last 14 rounds</h2>
         {(history ?? []).length === 0 ? <p className="mt-2 text-sm text-slate-600">No rounds yet.</p> : (
           <ul className="mt-2 divide-y rounded-xl border border-slate-200 bg-white">
@@ -77,5 +80,32 @@ export default async function DailyRoundPage({ searchParams }: { searchParams: S
         )}
       </section>
     </main>
+  );
+}
+
+/** Owner, 30 Nov 2026: the day's checklist as a paper form (printed only), with each Normal range and space to write. */
+function PaperForm({ checks }: { checks: Awaited<ReturnType<typeof loadChecklist>> }) {
+  return (
+    <section className="mt-4 hidden print:block" aria-label="Paper form">
+      <p className="text-sm">Technician: ______________________ Time started: ________ Time finished: ________ Signature: ______________</p>
+      {checks.map((check) => (
+        <table key={check.id} className="mt-3 w-full border-collapse break-inside-avoid text-xs">
+          <thead>
+            <tr><th colSpan={5} className="border border-slate-400 bg-slate-100 p-1 text-left text-sm">{check.title}{check.equipment ? ` · ${check.equipment}` : ""}</th></tr>
+            <tr><th className="w-2/5 border border-slate-400 p-1 text-left">Item</th><th className="border border-slate-400 p-1 text-left">Normal</th><th className="w-20 border border-slate-400 p-1">Reading</th><th className="w-16 border border-slate-400 p-1">OK / Not OK</th><th className="w-1/4 border border-slate-400 p-1">Remarks</th></tr>
+          </thead>
+          <tbody>{check.items.filter((item) => item.active).map((item) => (
+            <tr key={item.id}>
+              <td className="border border-slate-400 p-1">{item.label}{item.guide ? <span className="block text-[10px] text-slate-600">{item.guide}</span> : null}</td>
+              <td className="border border-slate-400 p-1">{rangeText(item) ?? "—"}</td>
+              <td className="border border-slate-400 p-1 text-right">{item.unit ?? ""}</td>
+              <td className="border border-slate-400 p-1 text-center">☐ OK ☐ Not OK</td>
+              <td className="border border-slate-400 p-1" />
+            </tr>
+          ))}</tbody>
+        </table>
+      ))}
+      <p className="mt-3 text-xs">Enter the results in FMWorks (Daily round) the same day. Anything Not OK is reported as its own Work Order.</p>
+    </section>
   );
 }

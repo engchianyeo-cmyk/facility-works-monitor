@@ -582,7 +582,10 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const evidenceEl = (
       <div id="work-order-evidence" className={needsBefore ? "rounded-xl border-4 border-red-600 p-3" : undefined}>
         {needsBefore && <p className="mb-2 inline-block rounded bg-red-600 px-3 py-1 text-sm font-black uppercase tracking-wide text-white">Action needed — add a Before photo, video or voice note</p>}
-        <EvidencePanel parentType="work_order" parentId={id} canMutate={evidenceCanMutate} canDelete={evidenceCanMutate} readOnlyReason={status==="submitted" ? "This Work Order is awaiting approval. The preparer may still add supporting photos, video or voice notes; other users view evidence only." : !order.assigned_technician_id ? "This Work Order has no assigned field owner. Authorized management must record an assignment before field evidence can be added." : undefined} />
+        <EvidencePanel parentType="work_order" parentId={id} canMutate={evidenceCanMutate} canDelete={evidenceCanMutate} readOnlyReason={status==="submitted" ? "This Work Order is awaiting approval. The preparer may still add supporting photos, video or voice notes; other users view evidence only." : !order.assigned_technician_id ? "This Work Order has no assigned field owner. Authorized management must record an assignment before field evidence can be added."
+          // Owner, 30 Nov 2026: say plainly who adds the photos, and when.
+          : ["approved", "assigned", "in_progress"].includes(status) && order.assigned_technician_id !== identity.userId ? `Photos, videos and voice notes are added by Technician 1 of this job, ${resolvedAssignee ?? "the assigned Technician"}, while doing the work. You can view them here.`
+          : status === "approved" && order.assigned_technician_id === identity.userId ? "Press Start the work first; then add Before photos of the fault and After photos of the finished work here." : undefined} />
       </div>
   );
 

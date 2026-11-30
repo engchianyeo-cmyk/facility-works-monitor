@@ -46,7 +46,7 @@ export default async function RootLayout({
         {/* D-58: Help guide (prepared answers) plus the AI assistant when switched on. Signed-in people only. */}
         {identity && <HelpPanel role={identity.role} aiEnabled={assistantAiEnabled()} name={assistant.name} pictureUrl={assistant.pictureUrl} />}
 
-        <footer className="mt-16 border-t border-slate-200 bg-white">
+        <footer className="mt-16 border-t border-slate-200 bg-white print:hidden">
           <div className="mx-auto max-w-7xl px-6 py-6 text-center text-xs text-slate-500">
             <span>FMWorks v{build.version}</span>
             <span className="mx-2" aria-hidden="true">·</span>

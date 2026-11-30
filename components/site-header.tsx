@@ -37,7 +37,7 @@ export default async function SiteHeader() {
   }
 
   return (
-    <header className="border-b border-slate-200 bg-white">
+    <header className="border-b border-slate-200 bg-white print:hidden">
       <div className="mx-auto flex max-w-7xl flex-col gap-4 px-6 py-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -77,6 +77,7 @@ export default async function SiteHeader() {
           {identity && <Link href="/assets" className="rounded-lg px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">Assets</Link>}
           {identity && <Link href="/drawings" className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Drawings</Link>}
           {identity && <Link href="/facility-team" className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Our team</Link>}
+          {identity && <Link href="/roster" className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Duty roster</Link>}
           {identity && <Link href="/daily-round" className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Daily round</Link>}
           {identity && <Link href="/maintenance-plan" className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Maintenance plan</Link>}
           {identity && <Link href="/sla" className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Site SLA</Link>}

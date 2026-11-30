@@ -62,6 +62,10 @@ export function currentNoticeIds(
       if (new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Singapore" }).format(new Date(row.created_at)) === today) current.add(row.id);
       continue;
     }
+    if (row.event_type === "pm_mode_changed") {
+      if (now - new Date(row.created_at).getTime() < CURRENT_WINDOW_HOURS * 3_600_000) current.add(row.id);
+      continue;
+    }
     if (!row.work_order_id || seen.has(row.work_order_id)) continue;
     seen.add(row.work_order_id);
     const status = statusOf(row.work_order_id);
@@ -69,4 +73,11 @@ export function currentNoticeIds(
     if (recent || (status !== undefined && !FINISHED.includes(status))) current.add(row.id);
   }
   return current;
+}
+
+/** M41 (owner, 30 Nov 2026): the copy sent when a facility's planned maintenance setting changes. */
+export function pmModeNoticeText(payload: Record<string, unknown> | null): string {
+  const label = (id: unknown) => ({ off: "Off", plan_only: "Plan only", full_critical: "Full for critical equipment only", full: "Full" } as Record<string, string>)[String(id)] ?? String(id ?? "");
+  const p = payload ?? {};
+  return `changed from ${label(p.previous)} to ${label(p.next)} by ${String(p.changed_by ?? "someone")}${p.reason ? ` — reason: ${String(p.reason)}` : ""}`;
 }
