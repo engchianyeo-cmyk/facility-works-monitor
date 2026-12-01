@@ -29,6 +29,9 @@ export default function JobChecklist({ workOrderId, items, results, canRecord, n
         Work through each item and record it as you go; it is saved straight away. Compare each reading with its Normal range. Not OK needs a note
         {canRecord ? " — raise a separate Work Order for anything that needs more work." : "."} Physical completion can be submitted once every item is recorded.
       </p>
+      <a href={`/work-orders/${workOrderId}/checklist`} className="mt-2 inline-flex min-h-11 items-center gap-1 rounded-lg border border-teal-600 bg-white px-4 text-sm font-bold text-teal-800 hover:bg-teal-50" data-testid="checklist-form-link">
+        <span aria-hidden>🖨</span> Checklist form to print and fill in on site
+      </a>
       {sections(items).map((section) => (
         <div key={section.title} className="mt-4">
           <h3 className="text-sm font-black uppercase tracking-wide text-teal-800">{section.title}</h3>

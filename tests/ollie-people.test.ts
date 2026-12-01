@@ -296,3 +296,11 @@ describe("Facility readiness (Release 3 / M45)", () => {
     expect(readFileSync("components/site-header.tsx", "utf8")).toContain('href="/facility-readiness"');
   });
 });
+
+describe("Printable job checklist form (UAT 1 Dec 2026)", () => {
+  it("offers a form to print and fill in on site, with readings, OK / Not OK, remarks and sign-off", () => {
+    const page = readFileSync("app/work-orders/[id]/checklist/page.tsx", "utf8");
+    for (const text of ["Reading", "OK / Not OK", "Remarks", "Licensed Electrical Worker (LEW)", "Checking Technician"]) expect(page).toContain(text);
+    expect(readFileSync("components/work-orders/job-checklist.tsx", "utf8")).toContain('data-testid="checklist-form-link"');
+  });
+});
