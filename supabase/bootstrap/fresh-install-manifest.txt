@@ -109,3 +109,4 @@ supabase/migrations/20261201120000_round_records.sql
 supabase/migrations/20261202120000_shift_duties.sql
 supabase/migrations/20261203120000_job_checklists.sql
 supabase/migrations/20261204120000_facility_readiness.sql
+supabase/migrations/20261205120000_sheet_imports.sql

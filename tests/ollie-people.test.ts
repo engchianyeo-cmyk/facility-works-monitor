@@ -304,3 +304,18 @@ describe("Printable job checklist form (UAT 1 Dec 2026)", () => {
     expect(readFileSync("components/work-orders/job-checklist.tsx", "utf8")).toContain('data-testid="checklist-form-link"');
   });
 });
+
+describe("Upload sheets (Release 3 part 2 / M46)", () => {
+  it("reads CSV, semicolons and cells pasted from Excel, with quotes", async () => {
+    const { parseSheet, sheetRows, specFor, templateCsv } = await import("@/lib/sheet-import");
+    expect(parseSheet('﻿area_code,name,level\r\n1-13,"Main LV Switch Room & Substation",1st Storey\r\n')).toEqual([["area_code", "name", "level"], ["1-13", "Main LV Switch Room & Substation", "1st Storey"]]);
+    expect(parseSheet("area_code;name\n2-07;Chiller Room 1 (2-8 °C)")[1]).toEqual(["2-07", "Chiller Room 1 (2-8 °C)"]);
+    expect(parseSheet("check\titem\tunit\nChiller 1\tSupply, chilled water\t°C")[1]).toEqual(["Chiller 1", "Supply, chilled water", "°C"]);
+    expect(parseSheet('a,b\n"say ""hi""",x')[1]).toEqual(['say "hi"', "x"]);
+    const rooms = specFor("rooms")!;
+    expect(sheetRows(rooms, parseSheet("Area Code,Name,Level,Colour\n1-13,Switch Room,1st Storey,red")).rows).toEqual([{ area_code: "1-13", name: "Switch Room", level: "1st Storey" }]);
+    expect(sheetRows(rooms, parseSheet("name\nSwitch Room")).problems[0]).toMatch(/^Missing column: area_code/);
+    expect(templateCsv(specFor("tasks")!).split("\r\n")[0]).toContain("asset_tag,title,scope");
+    expect(searchHelp("how do I upload an excel sheet of equipment", "supervisor")[0]?.id).toBe("upload-sheet");
+  });
+});

@@ -45,6 +45,7 @@ export default async function FacilityReadinessPage({ searchParams }: { searchPa
       <p className="text-xs font-black uppercase tracking-widest text-blue-700">Set-up</p>
       <h1 className="mt-1 text-3xl font-black text-slate-950">Facility readiness</h1>
       <p className="mt-2 max-w-3xl text-sm text-slate-600">What is set up for this facility and what is still missing. Red must be fixed before go-live; amber should be. Each check says where to fix it.</p>
+      <p className="mt-2"><Link href={`/facility-readiness/upload?facility=${facility?.id ?? ""}`} className="inline-flex min-h-11 items-center rounded-lg border border-blue-700 bg-white px-4 text-sm font-bold text-blue-800" data-testid="upload-sheets-link">Upload sheets (rooms, equipment, tasks, readings) →</Link></p>
       {facilities.length > 1 && <nav aria-label="Facilities" className="mt-4 flex flex-wrap gap-2">{facilities.map((f) => <Link key={f.id} href={`/facility-readiness?facility=${f.id}`} aria-current={f.id === facility.id ? "page" : undefined} className={`min-h-11 rounded-full border px-4 py-2 text-sm font-bold ${f.id === facility.id ? "border-blue-700 bg-blue-700 text-white" : "border-slate-300 bg-white"}`}>{f.name}</Link>)}</nav>}
       {!readiness ? <p className="mt-6 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">Readiness could not be loaded. Please try again.</p> : (
         <>
