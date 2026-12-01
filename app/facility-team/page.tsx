@@ -78,6 +78,7 @@ function Person({ person, from }: { person: TeamPerson; from: string }) {
   return (
     <li className={`rounded-lg border bg-white p-3 ${person.you ? "border-blue-400" : "border-slate-200"}`}>
       <p className="font-bold text-slate-900 break-words">{person.name}{person.you && <span className="ml-2 rounded bg-blue-100 px-1.5 py-0.5 text-xs font-black text-blue-800">You</span>}</p>
+      {person.post && <p className="text-xs font-semibold text-slate-700" data-testid="staff-post">{person.post}</p>}
       {person.trade && <p className="text-xs text-slate-600">{person.trade}</p>}
       {person.contact && <p className="text-xs text-slate-600">Tel. <a href={`tel:${person.contact.replace(/[^+0-9]/g, "")}`} className="text-blue-700 underline">{person.contact}</a></p>}
       {!person.you && from && <MessageStaff name={person.name} contact={person.contact} from={from} />}

@@ -10,6 +10,7 @@ import OperationsWorkspace, {
 import { incidentTypeLabel } from "@/lib/product-terminology";
 import { getCurrentIdentity } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { onDuty } from "@/lib/roster";
 import { assetReferenceLabel } from "@/lib/assets/presentation";
 
 export const revalidate = 0;
@@ -157,8 +158,19 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
     if ((row.active_from && Date.parse(row.active_from) > now) || (row.active_to && Date.parse(row.active_to) < now)) continue;
     if (!standbyOf.has(row.profile_id)) standbyOf.set(row.profile_id, `On standby (on-call roster${row.escalation_order ? `, call order ${row.escalation_order}` : ""})`);
   }
+  // UAT 1 Dec 2026 (owner): who is on duty now comes from the Duty roster first (the on-call roster stays as the fallback).
+  const duties = teamAllowed ? await Promise.all(scope.facilities.map(async (facility) => [facility, await onDuty(supabase, facility.id)] as const)) : [];
+  for (const [, duty] of duties) {
+    if (!duty) continue;
+    for (const t of duty.technicians) standbyOf.set(t.id, `On duty now (Duty roster${duty.crew ? `, Crew ${duty.crew}` : ""}, ${duty.shift} shift)`);
+  }
+  // UAT 1 Dec 2026 (owner: "Why is the Facility Manager seeing the technicians from Facility One?"): only the Technicians
+  // on the staff of the facilities this person manages are listed; the Super-Administrator sees everyone.
+  const myFacilityIds = new Set(scope.facilities.map((facility) => facility.id));
   const facilityName = (order: RawOrder) => (Array.isArray(order.facility) ? order.facility[0]?.name : order.facility?.name) ?? null;
-  const team: TeamMember[] = profiles.filter((profile) => scope.current === "all" || (facilityIdsOf.get(profile.id) ?? []).includes(scope.current)).map((profile) => {
+  const team: TeamMember[] = profiles
+    .filter((profile) => identity.role === "administrator" || (facilityIdsOf.get(profile.id) ?? []).some((id) => myFacilityIds.has(id)))
+    .filter((profile) => scope.current === "all" || (facilityIdsOf.get(profile.id) ?? []).includes(scope.current)).map((profile) => {
     const held = rawOrders.filter((order) => OPEN.has(order.status) && (order.assigned_technician_id === profile.id || order.second_technician_id === profile.id));
     const active = held.filter((order) => ["assigned", "in_progress"].includes(order.status));
     return {

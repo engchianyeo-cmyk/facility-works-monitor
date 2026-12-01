@@ -319,3 +319,19 @@ describe("Upload sheets (Release 3 part 2 / M46)", () => {
     expect(searchHelp("how do I upload an excel sheet of equipment", "supervisor")[0]?.id).toBe("upload-sheet");
   });
 });
+
+describe("Managers see only their own facility's Technicians (UAT 1 Dec 2026)", () => {
+  it("filters the Operations team and the Home people counts to the viewer's facilities, with the duty roster first", () => {
+    const ops = readFileSync("app/operations/page.tsx", "utf8");
+    expect(ops).toContain('identity.role === "administrator" || (facilityIdsOf.get(profile.id) ?? []).some((id) => myFacilityIds.has(id))');
+    expect(ops).toContain("On duty now (Duty roster");
+    expect(readFileSync("app/page.tsx", "utf8")).toContain("colleagues.has(p.id)");
+  });
+});
+
+describe("Staff posts on Our team (UAT 1 Dec 2026)", () => {
+  it("shows the post (e.g. Facility 2 - Technician 1) under the name when it differs", () => {
+    expect(readFileSync("lib/facility-team.ts", "utf8")).toContain("staff_label");
+    expect(readFileSync("app/facility-team/page.tsx", "utf8")).toContain('data-testid="staff-post"');
+  });
+});

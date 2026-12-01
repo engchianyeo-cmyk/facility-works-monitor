@@ -239,6 +239,7 @@ async function main() {
   sql("tests/sql/job_checklists.test.sql");
   sql("tests/sql/facility_readiness.test.sql");
   sql("tests/sql/sheet_imports.test.sql");
+  sql("tests/sql/staff_labels.test.sql");
   const env = {
     ...process.env,
     ...identities,
