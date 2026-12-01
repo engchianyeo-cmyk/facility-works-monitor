@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentIdentity } from "@/lib/auth";
 import OnDutyCard from "@/components/roster/on-duty-card";
+import MessageStaff from "@/components/facility-team/message-staff";
 import { onDuty } from "@/lib/roster";
 import { createClient } from "@/lib/supabase/server";
 import { loadFacilityTeams, TEAM_ROLES, type TeamPerson, type TeamTier } from "@/lib/facility-team";
@@ -14,6 +15,7 @@ export default async function FacilityTeamPage() {
   const { teams, available, superAdmins } = await loadFacilityTeams({ userId: identity.userId, role: identity.role });
   const supabase = await createClient();
   const duties = await Promise.all(teams.map((team) => onDuty(supabase, team.id)));
+  const from = identity.displayName; // UAT 1 Dec 2026: signs WhatsApp messages sent from Our team
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">
       <p className="text-xs font-black uppercase tracking-widest text-blue-700">Our team</p>
@@ -34,12 +36,12 @@ export default async function FacilityTeamPage() {
             {duties[teams.indexOf(team)] && <div className="mt-4"><OnDutyCard facility={team.name} duty={duties[teams.indexOf(team)]} compact /></div>}
             <div className="mt-5 grid gap-6 lg:grid-cols-[2fr_1fr]">
               <ol className="relative space-y-4 border-l-2 border-blue-200 pl-5">
-                <Tier tier={{ role: "administrator", title: TEAM_ROLES.administrator.title, duty: `${TEAM_ROLES.administrator.duty} Covers all facilities.`, people: superAdmins }} />
-                {team.tiers.map((tier) => <Tier key={tier.role} tier={tier} />)}
+                <Tier tier={{ role: "administrator", title: TEAM_ROLES.administrator.title, duty: `${TEAM_ROLES.administrator.duty} Covers all facilities.`, people: superAdmins }} from={from} />
+                {team.tiers.map((tier) => <Tier key={tier.role} tier={tier} from={from} />)}
               </ol>
               <div className="space-y-4">
                 <p className="text-xs font-black uppercase tracking-widest text-slate-500">Alongside</p>
-                {team.side.map((tier) => <TierCard key={tier.role} tier={tier} />)}
+                {team.side.map((tier) => <TierCard key={tier.role} tier={tier} from={from} />)}
               </div>
             </div>
           </section>
@@ -49,16 +51,16 @@ export default async function FacilityTeamPage() {
   );
 }
 
-function Tier({ tier }: { tier: TeamTier }) {
+function Tier({ tier, from }: { tier: TeamTier; from: string }) {
   return (
     <li className="relative">
       <span aria-hidden className="absolute -left-[27px] top-4 h-3 w-3 rounded-full border-2 border-blue-500 bg-white" />
-      <TierCard tier={tier} />
+      <TierCard tier={tier} from={from} />
     </li>
   );
 }
 
-function TierCard({ tier }: { tier: TeamTier }) {
+function TierCard({ tier, from }: { tier: TeamTier; from: string }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
       <h3 className="font-black text-slate-950">{tier.title} <span className="text-sm font-bold text-slate-500">· {tier.people.length}</span></h3>
@@ -67,17 +69,18 @@ function TierCard({ tier }: { tier: TeamTier }) {
         ? <p className="mt-2 text-sm text-slate-700">Approvals are made by the Facility Manager and the Supervisors, each within their approval limit.</p>
         : tier.people.length === 0
         ? <p className="mt-2 text-sm font-semibold text-amber-800">No one in this role yet.</p>
-        : <ul className="mt-2 grid gap-2 sm:grid-cols-2">{tier.people.map((p) => <Person key={p.id} person={p} />)}</ul>}
+        : <ul className="mt-2 grid gap-2 sm:grid-cols-2">{tier.people.map((p) => <Person key={p.id} person={p} from={from} />)}</ul>}
     </div>
   );
 }
 
-function Person({ person }: { person: TeamPerson }) {
+function Person({ person, from }: { person: TeamPerson; from: string }) {
   return (
     <li className={`rounded-lg border bg-white p-3 ${person.you ? "border-blue-400" : "border-slate-200"}`}>
       <p className="font-bold text-slate-900 break-words">{person.name}{person.you && <span className="ml-2 rounded bg-blue-100 px-1.5 py-0.5 text-xs font-black text-blue-800">You</span>}</p>
       {person.trade && <p className="text-xs text-slate-600">{person.trade}</p>}
       {person.contact && <p className="text-xs text-slate-600">Tel. <a href={`tel:${person.contact.replace(/[^+0-9]/g, "")}`} className="text-blue-700 underline">{person.contact}</a></p>}
+      {!person.you && from && <MessageStaff name={person.name} contact={person.contact} from={from} />}
     </li>
   );
 }

@@ -87,9 +87,24 @@ export function speak(text: string, force = false) {
   if (voice) utterance.voice = voice;
   utterance.lang = voice?.lang ?? "en-GB";
   utterance.rate = 1;
+  utterance.onend = () => announceSpeaking(false);
+  utterance.onerror = () => announceSpeaking(false);
   synth.speak(utterance);
+  announceSpeaking(true);
+}
+
+/** UAT 1 Dec 2026 (owner): a Stop button shows on every page while Ollie is talking. */
+export const SPEAKING_EVENT = "fmw-ollie-speaking";
+function announceSpeaking(speaking: boolean) {
+  window.dispatchEvent(new CustomEvent(SPEAKING_EVENT, { detail: speaking }));
+}
+
+export function isSpeaking(): boolean {
+  return canSpeak() && (window.speechSynthesis.speaking || window.speechSynthesis.pending);
 }
 
 export function stopSpeaking() {
-  if (canSpeak()) window.speechSynthesis.cancel();
+  if (!canSpeak()) return;
+  window.speechSynthesis.cancel();
+  announceSpeaking(false);
 }

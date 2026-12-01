@@ -399,7 +399,7 @@ describe("All facilities overview (UAT 30 Oct 2026)", () => {
   });
 });
 
-describe("Technician 1's Draft sections in red (UAT 2 Nov 2026)", () => {
+describe("Lead Technician's Draft sections in red (UAT 2 Nov 2026)", () => {
   const page = readFileSync("app/work-orders/[id]/page.tsx", "utf8");
   it("outlines the evidence, location and quotation sections and the Edit button when the Draft needs them", () => {
     for (const text of ["Action needed — add a Before photo, video or voice note", "Action needed — mark the location on the layout plan", "quotationNeeded={needsQuotation}", "editNeeded={needsEdit}"]) expect(page).toContain(text);
@@ -411,7 +411,7 @@ describe("Technician 1's Draft sections in red (UAT 2 Nov 2026)", () => {
 describe("Draft wording for people who are not the preparer (UAT 3 Nov 2026)", () => {
   it("tells the Approver the Draft is waiting for the assigned Technician", () => {
     const actions = readFileSync("components/work-orders/work-order-actions.tsx", "utf8");
-    for (const text of ["Not yet submitted", "Waiting for Technician 1 (or whoever created the Draft, if no Technician is chosen yet) to complete and submit it", "Once it is submitted, the approval button appears here in red for the Approver."]) expect(actions).toContain(text);
+    for (const text of ["Not yet submitted", "Waiting for Lead Technician (or whoever created the Draft, if no Technician is chosen yet) to complete and submit it", "Once it is submitted, the approval button appears here in red for the Approver."]) expect(actions).toContain(text);
   });
 });
 

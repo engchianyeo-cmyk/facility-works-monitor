@@ -10,6 +10,7 @@ type Props = {
   model: WorkOrderDecisionModel;
   incidentHref: string | null;
   nextAction: string | null;
+  nextActionHref?: string;
   /** D-12: who may change this Work Order, named so every viewer can see it. */
   responsibility?: { technician: string | null; viewer: string; viewerRole: string; viewerResponsible: boolean; draftToFinish: boolean; waitingFor?: string | null };
 };
@@ -44,6 +45,7 @@ export default function WorkOrderDecisionHeader({
   model,
   incidentHref,
   nextAction,
+  nextActionHref = "#execution-title",
   responsibility,
 }: Props) {
   const leadException = model.exceptions[0] ?? null;
@@ -128,7 +130,7 @@ export default function WorkOrderDecisionHeader({
             )}
             <p className="mt-2 text-sm">The execution panel below remains the authoritative place to perform workflow actions.</p>
             {nextAction && (
-              <a href="#execution-title" className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-black text-white hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300">
+              <a href={nextActionHref} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-black text-white hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300">
                 Continue to {nextAction}
               </a>
             )}

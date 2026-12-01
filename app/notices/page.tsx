@@ -38,7 +38,7 @@ export default async function MyNoticesPage({ searchParams }: { searchParams: Pr
   // D-42: repeats of the same notice for the same Work Order show once, with the latest time (newest rows come first).
   const groups = new Map<string, { row: (typeof all)[number]; ids: string[]; read: boolean }>();
   for (const row of all) {
-    const key = row.event_type === "finance_daily_reminder" || row.event_type === "pm_mode_changed" ? row.id : `${row.work_order_id}|${row.event_type}`;
+    const key = row.event_type === "finance_daily_reminder" || row.event_type === "pm_mode_changed" || row.event_type.startsWith("roster_change_") ? row.id : `${row.work_order_id}|${row.event_type}`;
     const group = groups.get(key);
     if (group) { group.ids.push(row.id); group.read &&= Boolean(row.read_at); } else groups.set(key, { row, ids: [row.id], read: Boolean(row.read_at) });
   }
@@ -47,7 +47,7 @@ export default async function MyNoticesPage({ searchParams }: { searchParams: Pr
   const { data: orders } = orderIds.length
     ? await supabase.from("work_orders").select("id,work_order_number,title,status,assigned_technician_id,in_house_work,second_technician_id,facility_id").in("id", orderIds)
     : { data: [] };
-  // D-49: review endorsements already given by the reader (the named Technician 2 is then no longer waited for).
+  // D-49: review endorsements already given by the reader (the named Checking Technician is then no longer waited for).
   const { data: myEndorsements } = orderIds.length && identity.role === "technician"
     ? await supabase.from("work_order_endorsements").select("work_order_id").eq("endorsed_by", identity.userId).eq("stage", "review").in("work_order_id", orderIds)
     : { data: [] };
@@ -69,6 +69,11 @@ export default async function MyNoticesPage({ searchParams }: { searchParams: Pr
     if (row.event_type === "finance_daily_reminder") {
       return { id: row.id, ids, repeats: 1, createdAt: row.created_at, read, emailStatus, workOrderId: null, workOrderLabel: "Daily payment reminder",
         text: "invoices to confirm and payments due or overdue", href: "/finance/register", waiting: false, current: current.has(row.id), statusLabel: null };
+    }
+    // M43: leave and swap requests on the Duty roster.
+    if (row.event_type.startsWith("roster_change_")) {
+      return { id: row.id, ids, repeats: 1, createdAt: row.created_at, read, emailStatus, workOrderId: null, workOrderLabel: "Duty roster request",
+        text: String(row.payload?.message ?? "a leave or swap request"), href: "/roster", waiting: row.event_type === "roster_change_requested", current: current.has(row.id), statusLabel: null };
     }
     if (row.event_type === "pm_mode_changed") {
       return { id: row.id, ids, repeats: 1, createdAt: row.created_at, read, emailStatus, workOrderId: null,

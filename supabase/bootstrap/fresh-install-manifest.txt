@@ -106,3 +106,4 @@ supabase/migrations/20261123130000_facility_manager_management_views.sql
 supabase/migrations/20261130120000_shift_roster.sql
 supabase/migrations/20261130130000_facility_manager_pm_mode.sql
 supabase/migrations/20261201120000_round_records.sql
+supabase/migrations/20261202120000_shift_duties.sql

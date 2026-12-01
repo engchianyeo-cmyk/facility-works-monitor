@@ -45,7 +45,7 @@ function technicianSteps(status: string, inHouse: boolean): TourStep[] {
       { target: T.actions, title: "3 · Record what you did", text: "Fill in the work performed, start and end times, labour hours and the final cost, then press Submit physical completion." },
     ];
     case "completed": return [
-      { target: T.tech2, title: "2 · Technician 2 checks", text: "A second Technician checks your work and endorses it. If it is reopened, read the reason, fix it and submit again." },
+      { target: T.tech2, title: "2 · Checking Technician checks", text: "A second Technician checks your work and endorses it. If it is reopened, read the reason, fix it and submit again." },
     ];
     default: return [
       { target: T.cost, title: "2 · The record", text: "The job is finished. Everything you recorded stays here: photos, times, cost and who did what." },

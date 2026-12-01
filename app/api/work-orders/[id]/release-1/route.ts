@@ -59,7 +59,7 @@ export async function GET(_: NextRequest, { params }: Context) {
       financial: financial.data,
       contractor: order.data?.contractor ?? null,
       actual_costs_confirmed_at: order.data?.actual_costs_confirmed_at ?? null,
-      // UAT 9 Nov 2026: who confirmed the costing; only Technician 1's own confirmation allows Physical Completion.
+      // UAT 9 Nov 2026: who confirmed the costing; only Lead Technician's own confirmation allows Physical Completion.
       actual_costs_confirmed_by: (order.data as { actual_costs_confirmed_by?: string | null } | null)?.actual_costs_confirmed_by ?? null,
       actual_costs_confirmed_by_name: confirmedByName,
       order: order.data,

@@ -49,19 +49,19 @@ to the contractor's payment. At every stage the app shows whose turn it is:
 
 | Role | Does |
 | --- | --- |
-| Technician 1 ("does and records the work") | Raises the Work Order or is chosen for it; pins the location on the drawing; records times, labour hours, work done, photos and final cost; uploads quotations and invoices |
-| Technician 2 | Checks finished work and endorses it. Cannot endorse their own work |
+| Lead Technician ("does and records the work") | Raises the Work Order or is chosen for it; pins the location on the drawing; records times, labour hours, work done, photos and final cost; uploads quotations and invoices |
+| Checking Technician | Checks finished work and endorses it. Cannot endorse their own work |
 | Approver | Approves the job, the contractor quotation, any cost overrun, and the finished job as Completed. Can return to Draft or reject and reopen, with a reason |
 | Supervisor | Approver with a higher approval limit |
 | Facility Manager | Oversees the facility; can approve; recommends and pre-qualifies new contractors; records the facility owner's approval of a contractor (also the Procurement Manager in HLH) |
 | Finance | Opens and checks the contractor invoice, confirms the date received (starts the payment terms), records the payment |
 | Administrator | Sets up facilities, areas, drawings, people, contractors and rules (the FMWorks provider during testing) |
 
-Technician 1 and Technician 2 are roles **on each Work Order**, not fixed people: Technician 1 is whoever is assigned
-to the job. **Technician 2 is named** on the Work Order by an Approver, Supervisor, Facility Manager or Administrator
-(section "Technician 2 (independent checker)"): another Technician of the same facility, not Technician 1 and not the
-person who raised it. Technician 2 is notified when named and when the endorsement is due, and only the named
-Technician 2 may endorse. (If none is named, any other Technician of the facility may endorse.) Whoever **raised** a Work Order cannot approve it
+Lead Technician and Checking Technician are roles **on each Work Order**, not fixed people: Lead Technician is whoever is assigned
+to the job. **Checking Technician is named** on the Work Order by an Approver, Supervisor, Facility Manager or Administrator
+(section "Checking Technician (independent checker)"): another Technician of the same facility, not Lead Technician and not the
+person who raised it. Checking Technician is notified when named and when the endorsement is due, and only the named
+Checking Technician may endorse. (If none is named, any other Technician of the facility may endorse.) Whoever **raised** a Work Order cannot approve it
 (a different Approver, Supervisor or Facility Manager must; the Administrator may, with a reason).
 
 ## Part 4 — The stages of a Work Order
@@ -70,7 +70,7 @@ Status names as the app shows them:
 
 | On screen | Meaning |
 | --- | --- |
-| Draft | Being prepared by Technician 1 |
+| Draft | Being prepared by Lead Technician |
 | Awaiting Approval | Submitted; waiting for an approver |
 | Approved | Approved; in-house or contractor to be chosen |
 | Approved — Contractor to Proceed | Assigned; work may start |
@@ -80,26 +80,26 @@ Status names as the app shows them:
 | Closed | Finished; nothing more to do |
 | Cancelled | Stopped; cannot be resumed |
 
-1. **Draft** — Technician 1 enters title, description, area, priority, category, a pin on the drawing and a
+1. **Draft** — Lead Technician enters title, description, area, priority, category, a pin on the drawing and a
    before photo. *Submit for approval.*
 2. **Submitted** — the Approver approves it or **returns it to Draft** with a reason.
 3. **Approved** — the Approver chooses **In-house team** or **Contractor**.
-   - Contractor: Technician 1 attaches quotations. The facility rule sets how many (HLH example: 1 below S$3,000,
+   - Contractor: Lead Technician attaches quotations. The facility rule sets how many (HLH example: 1 below S$3,000,
      3 from S$3,000, amounts before GST). The Approver approves one; only contractors approved for the facility
      can be chosen.
    - The approval must be within the person's approval limit (HLH example: Approver S$5,000, Supervisor S$20,000,
      Facility Manager S$50,000).
-4. **In progress** — work done. Technician 1 records actual start and end, labour hours, work performed, after
-   photos and the **final cost**. Final cost is recorded **before** marking physical completion, and Technician 1 must
+4. **In progress** — work done. Lead Technician records actual start and end, labour hours, work performed, after
+   photos and the **final cost**. Final cost is recorded **before** marking physical completion, and Lead Technician must
    confirm the actual costing **personally** (Cost Summary › Confirm / Reconfirm Actual Costing); a confirmation by
    someone else does not count.
-5. **Physical completion** — Technician 1 marks it physically complete; **Technician 2 endorses** it. If the final
+5. **Physical completion** — Lead Technician marks it physically complete; **Checking Technician endorses** it. If the final
    cost is above the approved amount, the Approver must **authorise the difference with a reason** first.
 6. **Approved as Completed** — the Approver reviews it; or **rejects and reopens** it with a reason. The **Review**
-   button only appears when (a) the person is an approver who did not raise the Work Order and is not its Technician 1,
+   button only appears when (a) the person is an approver who did not raise the Work Order and is not its Lead Technician,
    and (b) the **Verification readiness** box on the Work Order says "Ready for verification". If it says
-   "Verification blocked", it lists what is still missing (for example Technician 2's endorsement or the final cost).
-7. **Invoice and payment** (contractor jobs) — Technician 1 uploads the contractor invoice. Finance clicks
+   "Verification blocked", it lists what is still missing (for example Checking Technician's endorsement or the final cost).
+7. **Invoice and payment** (contractor jobs) — Lead Technician uploads the contractor invoice. Finance clicks
    **Open the invoice**, ticks **"I have checked the invoice against the approved amount"**, enters the date
    received and clicks **Confirm Invoice Received**. Payment is due after the payment terms (HLH example: 30 days).
    Finance then records the payment with the bank reference. An invoice number or payment reference already used on
@@ -120,14 +120,14 @@ afterwards; for contractor work the quotation follows.
 A new contractor is raised by request, recommended (Facility Manager, Administrator or Procurement Manager),
 pre-qualified by the Procurement Manager (UEN, insurance, licences), and approved for a trial by the facility
 owner — the Facility Manager or Procurement Manager records that approval. It is then "on trial" and does
-**2 trial jobs**. Each trial job is scored by the Facility Manager, Approver, Technician 1 or Technician 2 on
+**2 trial jobs**. Each trial job is scored by the Facility Manager, Approver, Lead Technician or Checking Technician on
 quality, on time, safety, documents and price (1–5). It passes with an **average of 3.5 or more and no 1 on
 safety**, and the Procurement Manager then admits it to the facility's list.
 
 ### Work Orders with no contractor payment
 
 If a Work Order that is not in-house is approved as Completed without any contractor quotation approved, there is no
-invoice to upload. Technician 1 (or a Supervisor or Facility Manager) uses **Propose No Payment Required**, and a
+invoice to upload. Lead Technician (or a Supervisor or Facility Manager) uses **Propose No Payment Required**, and a
 different approver uses **Approve No Payment Required**; the Work Order then closes.
 
 ### Site SLA
@@ -251,7 +251,7 @@ your own device, browser or a private window.
 Work Order is in progress, by the assigned Technician.
 
 **Physical completion is greyed out or refused.** Record the work times, work statement, labour hours, an After photo
-and the final cost, and confirm the actual costing yourself as Technician 1.
+and the final cost, and confirm the actual costing yourself as Lead Technician.
 
 **There is no Approve button although the Work Order is ready.** You raised it (or are assigned to it); a different
 approver must approve it.
@@ -266,10 +266,10 @@ document and type the right one.
 
 **A Work Order is "Submitted for Review" but there is no Review button.** Look at the **Verification readiness** box:
 it lists what is missing. If it says "Ready for verification", you may be the person who raised the job or its
-Technician 1 — a different approver must review it.
+Lead Technician — a different approver must review it.
 
-**Technician 2 did not know about the job.** Ask the approver to name Technician 2 on the Work Order; the named
-Technician 2 is notified at once.
+**Checking Technician did not know about the job.** Ask the approver to name Checking Technician on the Work Order; the named
+Checking Technician is notified at once.
 
 **The list did not change after I chose a status.** Press **Apply filters** after choosing. Check the record count
 at the bottom ("Page 1 of 1 · N records") to see whether the list changed.
@@ -352,9 +352,9 @@ those kept. Examples:
    approval limits must exist first; most "I can't see…" problems in testing were missing set-up.
 2. **One person, one browser.** Two accounts in the same browser sign each other out; testers use their own device or
    a private window.
-3. **Name Technician 2 early,** so the checker knows the job from the start.
+3. **Name Checking Technician early,** so the checker knows the job from the start.
 4. **Record as you go.** Times, work statement, labour hours, an After photo and the final cost are needed before
-   physical completion; Technician 1 confirms the costing personally.
+   physical completion; Lead Technician confirms the costing personally.
 5. **Make safe first.** Field work never waits for the app; record it afterwards with *Emergency work done*.
 6. **Check document numbers.** Browser autofill once copied another job's invoice number and payment reference; the
    app now refuses duplicates, but type them from the document.
@@ -385,11 +385,11 @@ Do the steps **in this order** — later steps need the earlier ones.
    **role** and a temporary password, which the Administrator gives to the person privately; the person changes it at
    first sign-in. Each account has **one role** (Technician, Approver, Supervisor, Facility Manager, Finance or
    Administrator). A new facility needs at least: a Facility Manager, an Approver or Supervisor, **two Technicians**
-   (so there can be a Technician 1 and a Technician 2) and, for payments, Finance.
+   (so there can be a Lead Technician and a Checking Technician) and, for payments, Finance.
 5. **Add the people to the facility.** In the facility's card, **Add a staff member**: choose the person, give a
    reason. Only staff of a facility see its Work Orders and drawings.
 6. **Choose the settings.** **Settings (Approver and endorsement)**: the **Designated Approver** (notified first;
-   others with approval roles may still approve within their limits) and when Technician 2 endorses. The list only
+   others with approval roles may still approve within their limits) and when Checking Technician endorses. The list only
    shows Approvers, Supervisors and Facility Managers already added in step 5, plus Administrators.
 7. **Optional, later:** approval limits, contractors approved for the facility (Contractor admission), emergency
    roster.

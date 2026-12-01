@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 type Request = { id: string; service: string; reason: string; status: string; raisedAt: string };
 const input = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm";
 
-/** D-37 (6 Nov 2026): Technician 1 asks for a contractor when none suitable is listed for this Work Order. */
+/** D-37 (6 Nov 2026): Lead Technician asks for a contractor when none suitable is listed for this Work Order. */
 export default function ContractorNeeded({ workOrderId, requests }: { workOrderId: string; requests: Request[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);

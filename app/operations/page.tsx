@@ -167,7 +167,7 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
       workload: held.length, currentAssignment: active[0] ? `${active[0].work_order_number} · ${active[0].title}` : null,
       facilities: facilitiesOf.get(profile.id) ?? [], standby: standbyOf.get(profile.id) ?? null,
       responsibilities: held.map((order) => ({ id: order.id, number: order.work_order_number, title: order.title, status: order.status, priority: order.priority,
-        as: order.assigned_technician_id === profile.id ? "Technician 1" : "Technician 2", facility: facilityName(order) })),
+        as: order.assigned_technician_id === profile.id ? "Lead Technician" : "Checking Technician", facility: facilityName(order) })),
     };
   });
 

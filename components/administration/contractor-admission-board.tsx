@@ -29,7 +29,7 @@ const STEPS = [
   { key: "on_trial", label: "Owner approved · on trial" },
   { key: "admitted", label: "Admitted to the list" },
 ];
-const CAPACITY: Record<string, string> = { facility_manager: "Facility Manager", approver: "Approver", technician_1: "Technician 1", technician_2: "Technician 2" };
+const CAPACITY: Record<string, string> = { facility_manager: "Facility Manager", approver: "Approver", technician_1: "Lead Technician", technician_2: "Checking Technician" };
 const input = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm";
 const sgt = (value: string | null) => value ? new Intl.DateTimeFormat("en-SG", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Singapore" }).format(new Date(value)) : "—";
 

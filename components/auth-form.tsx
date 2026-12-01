@@ -1,7 +1,7 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import PasswordInput from "@/components/password-input";
 
 type AuthFormProps = {
@@ -12,6 +12,10 @@ type AuthFormProps = {
 export default function AuthForm({ nextPath = "/" }: AuthFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // UAT 1 Dec 2026: Sign in waits until the page is ready, so the password is never sent by the browser's plain
+  // form fallback (which would put it in the address bar).
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -53,7 +57,7 @@ export default function AuthForm({ nextPath = "/" }: AuthFormProps) {
     "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200";
 
   return (
-    <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+    <form method="post" onSubmit={handleSubmit} className="mt-6 space-y-4">
       <div>
         <label htmlFor="email" className="text-sm font-medium">Email</label>
         <input id="email" name="email" type="email" autoComplete="email" required className={inputClass} />
@@ -65,7 +69,7 @@ export default function AuthForm({ nextPath = "/" }: AuthFormProps) {
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <button
         type="submit"
-        disabled={submitting}
+        disabled={submitting || !ready}
         className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {submitting ? "Signing in…" : "Sign in"}

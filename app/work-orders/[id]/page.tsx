@@ -1,4 +1,7 @@
 import type { ReactNode } from "react";
+import HandoverPanel from "@/components/work-orders/handover-panel";
+import { runShiftHandover } from "@/lib/roster-handover";
+import { onDuty } from "@/lib/roster";
 import FixedBefore, { type LearningMatch } from "@/components/fault-library/fixed-before";
 import ShareLearning, { type SharedLearning } from "@/components/fault-library/share-learning";
 import { loadAssistantSettings } from "@/lib/assistant/settings";
@@ -127,8 +130,11 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const justCreated = (await searchParams)?.created === "1";
   const identity = await getCurrentIdentity();
   if (!identity) redirect(`/login?next=/work-orders/${id}`);
+  // UAT 1 Dec 2026: a broken link (e.g. /work-orders/undefined) says "not found" rather than "could not be loaded".
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
 
   const supabase = await createClient();
+  await runShiftHandover(supabase); // M43: jobs in progress follow the duty crew at the shift change
   const orderQuery = supabase
     .from("work_orders")
     .select("*, categories(name), departments(code,name,colour_tag), asset:assets(asset_tag,name,asset_type,criticality,lifecycle_status,site,location,system:asset_systems(name,system_code))")
@@ -290,9 +296,9 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const people = (directoryResult.error ? [] : (directoryResult.data ?? []) as Array<{ id: string; display_name: string; role: string }>).map((person) => ({ id: person.id, name: person.display_name, role: person.role }));
   const facilityTechnicians = (facilityTechniciansResult.error ? [] : (facilityTechniciansResult.data ?? []) as Array<{ id: string; display_name: string; trade_discipline: string | null; email?: string | null }>).map((item) => ({ id: item.id, name: item.display_name, detail: [item.trade_discipline, item.email].filter(Boolean).join(" · ") || null }));
   const nameById = new Map(people.map((person) => [person.id, person.name]));
-  // D-49 (10 Nov 2026): the named Technician 2 (independent checker), if any.
+  // D-49 (10 Nov 2026): the named Checking Technician (independent checker), if any.
   const secondTechnicianId = (order as { second_technician_id?: string | null }).second_technician_id ?? null;
-  const secondTechnicianName = secondTechnicianId ? nameById.get(secondTechnicianId) ?? "the named Technician 2" : null;
+  const secondTechnicianName = secondTechnicianId ? nameById.get(secondTechnicianId) ?? "the named Checking Technician" : null;
   const isNamedT2 = Boolean(secondTechnicianId) && identity.userId === secondTechnicianId;
   const endorsements: Endorsement[] = (endorsementResult.error ? [] : (endorsementResult.data ?? []) as Array<{ id: string; stage: "submission" | "review"; endorsed_by: string; statement: string; endorsed_at: string; checklist?: { checks?: string[]; award_basis_note?: string | null } | null }>)
     .map((row) => ({ id: row.id, stage: row.stage, endorser: nameById.get(row.endorsed_by) ?? "Technician", statement: row.statement, endorsed_at: row.endorsed_at, checks: row.checklist?.checks ?? [], awardBasis: row.checklist?.award_basis_note ?? null }));
@@ -362,6 +368,21 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const actualTimesEditable = order.assigned_technician_id === identity.userId && ["assigned", "in_progress", "completed"].includes(status);
   const showActualTimes = actualTimesEditable || Boolean(actualTimes.started) || ["in_progress", "completed", "reviewed", "closed"].includes(status);
   const copiedEditable = !["closed", "cancelled"].includes(status) && (isPreparer(context) || isApprovalAuthority(identity.role));
+  // M43: shift handover — the job's handovers, a handover waiting for this person, and the facility's Technicians.
+  const { data: handoverRows } = await supabase.from("work_order_handovers").select("id,from_id,to_id,note,kind,status,handed_at,accepted_at").eq("work_order_id", id).order("handed_at");
+  const { data: facilityStaff } = order.facility_id ? await supabase.rpc("visible_facility_memberships") : { data: [] };
+  const staffNames = new Map(((facilityStaff ?? []) as Array<{ profile_id: string; display_name: string | null }>).map((m) => [m.profile_id, m.display_name ?? "Technician"]));
+  const handoverName = (who: string) => staffNames.get(who) ?? (who === identity.userId ? "You" : "Technician");
+  const handovers = ((handoverRows ?? []) as Array<{ id: string; from_id: string; to_id: string; note: string | null; kind: string; status: string; handed_at: string; accepted_at: string | null }>)
+    .map((h) => ({ id: h.id, from: handoverName(h.from_id), to: handoverName(h.to_id), note: h.note, kind: h.kind, status: h.status, handed_at: h.handed_at, accepted_at: h.accepted_at, to_id: h.to_id }));
+  const offeredHandover = handovers.find((h) => h.status === "offered" && h.to_id === identity.userId) ?? null;
+  const duty = order.facility_id ? await onDuty(supabase, order.facility_id) : null;
+  const nextNames = new Set(duty?.next?.technicians ?? []);
+  const handoverTechnicians = ((facilityStaff ?? []) as Array<{ profile_id: string; facility_id: string; membership_role: string; display_name: string | null }>)
+    .filter((m) => m.facility_id === order.facility_id && m.membership_role === "technician" && m.profile_id !== order.assigned_technician_id && m.profile_id !== order.second_technician_id)
+    .map((m) => ({ id: m.profile_id, name: m.display_name ?? "Technician", next: nextNames.has(m.display_name ?? "") }))
+    .sort((a, b) => Number(b.next) - Number(a.next) || a.name.localeCompare(b.name, "en", { numeric: true }));
+  const canHandOver = order.assigned_technician_id === identity.userId && ["approved", "assigned", "in_progress"].includes(status) && !order.daily_round_date;
   // M42: a fault reported from the Daily round or weekly checks names its checklist record.
   const raisedFromId = (order as { raised_from_round_id?: string | null }).raised_from_round_id ?? null;
   const { data: raisedFrom } = raisedFromId
@@ -465,7 +486,12 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
     reworkReason: currentRework?.reason,
     operationalStage: operationalStage.label,
   });
-  const nextAction = identity.role === "administrator" && ["assigned", "in_progress"].includes(status)
+  // UAT 1 Dec 2026 (owner): an approved job with no Technician asks the manager to assign one (the duty Technician is
+  // recommended), instead of offering "Accept assignment", which would make the manager the Technician himself.
+  const needsTechnician = assignmentAllowed && !order.assigned_technician_id && !order.assigned_vendor_id && !order.assigned_team_id;
+  const nextAction = needsTechnician
+    ? "Assign a Technician"
+    : identity.role === "administrator" && ["assigned", "in_progress"].includes(status)
     ? operationalStage.nextAction
     : authorizedExecutionActions(String(order.status), allowedActions)[0]?.label ?? null;
   const location = [order.site, order.location].filter(Boolean).join(" · ") || "Location not recorded";
@@ -491,7 +517,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const needsLocation = draftMissing.includes("Location marked on the layout plan");
   const needsQuotation = draftMissing.some((item) => item === "Recommended contractor quotation" || item.startsWith("Quotations:"));
   const needsEdit = draftMissing.some((item) => item === "Due date has passed — update the due date" || item === "Reason the work is needed");
-  // D-37 (6 Nov 2026): Technician 1 can ask for a contractor; a trial contractor's completed job is scored here.
+  // D-37 (6 Nov 2026): Lead Technician can ask for a contractor; a trial contractor's completed job is scored here.
   const showContractorNeeded = order.assigned_technician_id === identity.userId && !order.in_house_work && ["draft", "submitted"].includes(status);
   const contractorRequestResult = showContractorNeeded
     ? await supabase.from("contractor_requests").select("id,service,reason,status,raised_at").eq("work_order_id", id).order("raised_at", { ascending: false })
@@ -589,7 +615,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         {needsBefore && <p className="mb-2 inline-block rounded bg-red-600 px-3 py-1 text-sm font-black uppercase tracking-wide text-white">Action needed — add a Before photo, video or voice note</p>}
         <EvidencePanel parentType="work_order" parentId={id} canMutate={evidenceCanMutate} canDelete={evidenceCanMutate} readOnlyReason={status==="submitted" ? "This Work Order is awaiting approval. The preparer may still add supporting photos, video or voice notes; other users view evidence only." : !order.assigned_technician_id ? "This Work Order has no assigned field owner. Authorized management must record an assignment before field evidence can be added."
           // Owner, 30 Nov 2026: say plainly who adds the photos, and when.
-          : ["approved", "assigned", "in_progress"].includes(status) && order.assigned_technician_id !== identity.userId ? `Photos, videos and voice notes are added by Technician 1 of this job, ${resolvedAssignee ?? "the assigned Technician"}, while doing the work. You can view them here.`
+          : ["approved", "assigned", "in_progress"].includes(status) && order.assigned_technician_id !== identity.userId ? `Photos, videos and voice notes are added by Lead Technician of this job, ${resolvedAssignee ?? "the assigned Technician"}, while doing the work. You can view them here.`
           : status === "approved" && order.assigned_technician_id === identity.userId ? "Press Start the work first; then add Before photos of the fault and After photos of the finished work here." : undefined} />
       </div>
   );
@@ -622,6 +648,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         model={decisionModel}
         incidentHref={relatedIncident ? `/incidents/${relatedIncident.id}` : null}
         nextAction={nextAction}
+        nextActionHref={needsTechnician ? "#primary-assignment" : undefined}
         responsibility={{
           technician: resolvedAssignee,
           viewer: identity.displayName,
@@ -674,7 +701,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       {!order.pm_occurrence_id && !order.daily_round_date && <SlaCountdown clock={slaClock} status={status} finishedAt={(order as { completed_at?: string | null }).completed_at ?? null} />}
 
       {upcomingCheck && <div role="note" className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-amber-950">
-        <span className="block font-black">{isNamedT2 ? `You are Technician 2 (independent checker) — work with Technician 1${responsibilityContext.technician1Name ? ` (${responsibilityContext.technician1Name})` : ""}` : "You may be the independent checker for this Work Order"}</span>
+        <span className="block font-black">{isNamedT2 ? `You are Checking Technician (independent checker) — work with Lead Technician${responsibilityContext.technician1Name ? ` (${responsibilityContext.technician1Name})` : ""}` : "You may be the independent checker for this Work Order"}</span>
         <span className="mt-1 block text-sm">No action yet. Your endorsement will be needed after the assigned Technician submits Physical Completion; a flashing banner will then appear here, and the endorsement panel at the end of the page will turn red with your checklist.</span>
       </div>}
 
@@ -753,18 +780,18 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
 
       {canSetTechnician(identity.role, status) && (
         <section className="rounded-xl border border-violet-200 bg-violet-50 p-5">
-          <h2 className="font-semibold text-violet-950">Technician 1 (does and records the work)</h2>
+          <h2 className="font-semibold text-violet-950">Lead Technician (does and records the work)</h2>
           <p className="mb-4 mt-1 text-sm text-violet-800">Required before submission. The Technician witnesses the contractor&apos;s work, uploads evidence and submits the work for review.</p>
-          <TechnicianPicker workOrderId={id} technicians={facilityTechnicians} currentId={order.assigned_technician_id} excludeIds={[secondTechnicianId]} />
+          <TechnicianPicker workOrderId={id} technicians={facilityTechnicians} currentId={order.assigned_technician_id} excludeIds={[secondTechnicianId]} recommendedIds={(duty?.technicians ?? []).map((t) => t.id)} reference={order.work_order_number} title={order.title} />
         </section>
       )}
       {(canSetSecondTechnician(identity.role, status) || secondTechnicianId) && (
         <section id="technician-2" className={`rounded-xl p-5 ${!secondTechnicianId && canSetSecondTechnician(identity.role, status) ? "border-2 border-amber-500 bg-amber-50" : "border border-violet-200 bg-violet-50"}`}>
-          <h2 className="font-semibold text-violet-950">Technician 2 (independent checker)</h2>
+          <h2 className="font-semibold text-violet-950">Checking Technician (independent checker)</h2>
           <p className="mt-1 text-sm text-violet-800">
             {secondTechnicianId
-              ? <>Named: <strong>{secondTechnicianName}</strong>. They work with Technician 1{responsibilityContext.technician1Name ? ` (${responsibilityContext.technician1Name})` : ""}, are copied on this Work Order, and are the only Technician who can check and endorse it.</>
-              : <>Not named yet. Name another Technician of this facility now, so they know in advance to work with Technician 1 and are told when the endorsement is due. Until one is named, any other Technician of the facility may endorse.</>}
+              ? <>Named: <strong>{secondTechnicianName}</strong>. They work with Lead Technician{responsibilityContext.technician1Name ? ` (${responsibilityContext.technician1Name})` : ""}, are copied on this Work Order, and are the only Technician who can check and endorse it.</>
+              : <>Not named yet. Name another Technician of this facility now, so they know in advance to work with Lead Technician and are told when the endorsement is due. Until one is named, any other Technician of the facility may endorse.</>}
           </p>
           {canSetSecondTechnician(identity.role, status) && <div className="mt-4"><TechnicianPicker which="second" workOrderId={id} technicians={facilityTechnicians} currentId={secondTechnicianId} excludeIds={[order.assigned_technician_id, (order as { requested_by?: string | null }).requested_by]} /></div>}
         </section>
@@ -772,12 +799,12 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       <CopiedParties workOrderId={id} people={people} selected={copiedIds} canEdit={copiedEditable} />
 
       {assignmentAllowed && (
-        <section className="rounded-xl border border-violet-200 bg-violet-50 p-5">
-          <h2 className="font-semibold text-violet-950">Primary assignment</h2>
-          <p className="mb-4 mt-1 text-sm text-violet-800">Assign one active technician, vendor, or maintenance team. A new assignment replaces the previous primary assignment.</p>
+        <section id="primary-assignment" className="scroll-mt-24 rounded-xl border border-violet-200 bg-violet-50 p-5">
+          <h2 className="font-semibold text-violet-950">Who does the work</h2>
+          <p className="mb-4 mt-1 text-sm text-violet-800">The Technician on duty now is recommended; you may choose another Technician of this facility, a contractor or a team. The assigned Technician is told (notice and email) to carry out the Work Order. A new assignment replaces the previous one.</p>
           {assigneeLoadFailed
             ? <LoadFailure message="Assignable personnel could not be loaded. Assignment is temporarily unavailable." />
-            : <WorkOrderAssignment workOrderId={id} technicians={technicians} vendors={vendors} teams={teams} />}
+            : <WorkOrderAssignment workOrderId={id} technicians={facilityTechnicians.length ? facilityTechnicians : technicians} vendors={vendors} teams={teams} recommendedIds={(duty?.technicians ?? []).map((t) => t.id)} currentTechnicianId={order.assigned_technician_id} reference={order.work_order_number} title={order.title} />}
         </section>
       )}
 
@@ -807,6 +834,8 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         </details>
       </section>
 
+      <HandoverPanel workOrderId={id} canHandOver={canHandOver} offered={offeredHandover ? { id: offeredHandover.id, from: offeredHandover.from, note: offeredHandover.note } : null}
+        technicians={handoverTechnicians} history={handovers} />
       {raisedFrom && <section className="rounded-xl border-2 border-amber-300 bg-amber-50 p-5 shadow-sm" data-testid="raised-from-round">
         <h2 className="text-lg font-black text-amber-950">Raised from {raisedFrom.kind === "weekly" ? "the weekly checks" : "the Daily round"}</h2>
         <p className="mt-1 text-sm text-amber-900">This fault was found on {raisedFrom.number}. The checklist is kept separately as its own record.</p>

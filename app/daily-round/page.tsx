@@ -35,6 +35,10 @@ export default async function DailyRoundPage({ searchParams }: { searchParams: S
   const date = /^\d{4}-\d{2}-\d{2}$/.test(first(params.date)) ? first(params.date) : today;
   if (!facility) return <main className="mx-auto max-w-4xl px-4 py-8"><h1 className="text-3xl font-black">Daily round</h1><p className="mt-4 rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">You are not on the staff of a facility yet.</p></main>;
   const week = mondayOf(date);
+  // UAT 1 Dec 2026 (owner): the weekly checks have their own tab, so the Facility Manager can review a week (any week).
+  const tab = first(params.tab) === "weekly" ? "weekly" : "daily";
+  const shiftWeek = (days: number) => { const d = new Date(`${week}T12:00:00+08:00`); d.setUTCDate(d.getUTCDate() + days); return d.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" }); };
+  const tabHref = (t: string, d = date) => `/daily-round?facility=${facility.id}&tab=${t}${d !== today ? `&date=${d}` : ""}`;
   const [settings, checks, record, weeklyRecord, history, { data: people }, { data: editor }] = await Promise.all([
     loadRoundSettings(supabase, facility.id),
     loadChecklist(supabase, facility.id),
@@ -61,13 +65,18 @@ export default async function DailyRoundPage({ searchParams }: { searchParams: S
       <p className="text-xs font-black uppercase tracking-widest text-blue-700">Maintenance</p>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="mt-1 text-3xl font-black text-slate-950">Daily round and weekly checks</h1>
-        <div className="flex flex-wrap gap-2">{checks.length > 0 && <PrintButton label="Print checklist (paper form)" />}
+        <div className="flex flex-wrap gap-2">{tab === "daily" && checks.length > 0 && <PrintButton label="Print checklist (paper form)" />}
         {editor === true && <Link href={`/daily-round/setup?facility=${facility.id}`} className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold print:hidden">Set up the round and checklist</Link>}</div>
       </div>
       <p className="mt-2 max-w-3xl text-sm text-slate-600 print:hidden">Routine checks, kept as a record when completed. Record each item as you go; it is saved straight away. Anything Not OK can be reported as a fault right under the item (a separate Work Order) — then carry on.</p>
       {facilities.length > 1 && <nav aria-label="Facilities" className="print:hidden mt-4 flex flex-wrap gap-2">{facilities.map((f) => <Link key={f.id} href={`/daily-round?facility=${f.id}`} aria-current={f.id === facility.id ? "page" : undefined} className={`min-h-11 rounded-full px-4 py-2 text-sm font-bold ${f.id === facility.id ? "bg-slate-900 text-white" : "border border-slate-300 bg-white"}`}>{f.name}</Link>)}</nav>}
 
-      <section className="mt-5 rounded-xl border border-slate-200 bg-white p-5" aria-label="Daily round">
+      <nav aria-label="Checklists" className="mt-5 flex flex-wrap gap-2 border-b border-slate-200 print:hidden">
+        <Link href={tabHref("daily")} aria-current={tab === "daily" ? "page" : undefined} className={`min-h-11 rounded-t-lg px-4 py-2 text-sm font-black ${tab === "daily" ? "border border-b-white border-slate-200 bg-white text-blue-800" : "text-slate-600 hover:text-blue-700"}`}>Daily round</Link>
+        <Link href={tabHref("weekly")} aria-current={tab === "weekly" ? "page" : undefined} data-testid="weekly-tab" className={`min-h-11 rounded-t-lg px-4 py-2 text-sm font-black ${tab === "weekly" ? "border border-b-white border-slate-200 bg-white text-blue-800" : "text-slate-600 hover:text-blue-700"}`}>Weekly checks</Link>
+      </nav>
+
+      {tab === "daily" && <section className="mt-5 rounded-xl border border-slate-200 bg-white p-5" aria-label="Daily round">
         <h2 className="text-lg font-black">Daily round · {facility.name} · {dayLabel(date)}</h2>
         {!settings.enabled && <p className="mt-2 text-sm text-amber-800">The Daily round is not switched on for this facility.</p>}
         {settings.enabled && <p className="mt-1 text-sm text-slate-600">Ready {hhmm(settings.ready)} · due by {hhmm(settings.due)} · done by the duty Technicians{settings.technician_id ? ` (named: ${name(settings.technician_id)})` : ""}</p>}
@@ -82,10 +91,15 @@ export default async function DailyRoundPage({ searchParams }: { searchParams: S
         ) : <p className="mt-3 text-sm text-slate-600">No round on this day.</p>}
         {record && checks.length > 0 && <div className="mt-4 print:hidden"><RoundChecklist recordId={record.id} recordNumber={record.number} checks={checks} results={results} canRecord={recorder === true} closed={closed} /></div>}
         {record && recorder !== true && !closed && <p className="mt-3 text-sm text-slate-600 print:hidden">The facility&apos;s Technicians, Supervisors or managers record the round.</p>}
-      </section>
+        <p className="mt-4 text-sm print:hidden"><Link href={tabHref("weekly")} className="font-bold text-blue-700 underline">This week&apos;s weekly checks →</Link></p>
+      </section>}
 
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 print:hidden" aria-label="Weekly checks">
-        <h2 className="text-lg font-black">This week&apos;s checks · week of {dayLabel(week)}</h2>
+      {tab === "weekly" && <section className="mt-5 rounded-xl border border-slate-200 bg-white p-5 print:hidden" aria-label="Weekly checks">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-black">{week === mondayOf(today) ? "This week's checks" : "Weekly checks"} · week of {dayLabel(week)}</h2>
+          <div className="flex gap-2 text-sm font-bold"><Link href={tabHref("weekly", shiftWeek(-7))} className="rounded-lg border border-slate-300 px-3 py-2">‹ Previous week</Link>{week !== mondayOf(today) && <Link href={tabHref("weekly", shiftWeek(7))} className="rounded-lg border border-slate-300 px-3 py-2">Next week ›</Link>}</div>
+        </div>
+        {weekly.tasks.length > 0 && <p className="mt-2 text-sm font-semibold text-slate-800" data-testid="weekly-summary">{weekly.tasks.length} task(s): {weekly.results.filter((r) => r.ok).length} OK · {weekly.results.filter((r) => !r.ok).length} Not OK · {Math.max(0, weekly.tasks.length - weekly.results.length)} not yet checked</p>}
         <p className="mt-1 text-sm text-slate-600">The facility&apos;s weekly maintenance tasks (e.g. run the fire pumps, flush the eyewash). OK needs nothing more; Not OK asks what is wrong and offers Report this fault.</p>
         {weeklyRecord ? (
           <>
@@ -95,15 +109,15 @@ export default async function DailyRoundPage({ searchParams }: { searchParams: S
         ) : weekly.tasks.length > 0 && week === mondayOf(today) ? (
           <div className="mt-3 space-y-2 text-sm text-slate-600"><p>{weekly.tasks.length} weekly task(s) this week; the checklist has not been created yet.</p><StartRound facilityId={facility.id} kind="weekly" /></div>
         ) : <p className="mt-3 text-sm text-slate-600">No weekly tasks this week.</p>}
-      </section>
+      </section>}
 
-      {checks.length > 0 && <PaperForm checks={checks} />}
+      {tab === "daily" && checks.length > 0 && <PaperForm checks={checks} />}
 
       <section className="mt-8 print:hidden">
-        <h2 className="text-lg font-black">Recent checks</h2>
-        {history.length === 0 ? <p className="mt-2 text-sm text-slate-600">No checks yet.</p> : (
+        <h2 className="text-lg font-black">{tab === "weekly" ? "Past weekly checks" : "Past daily rounds"}</h2>
+        {history.filter((h) => h.kind === tab).length === 0 ? <p className="mt-2 text-sm text-slate-600">No checks yet.</p> : (
           <ul className="mt-2 divide-y rounded-xl border border-slate-200 bg-white">
-            {history.map((h) => <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><Link href={`/daily-round?facility=${facility.id}&date=${h.period_start}`} className="font-mono font-bold text-blue-700 underline">{h.number}</Link><span>{h.kind === "daily" ? "Daily round" : "Weekly checks"} · {dayLabel(h.period_start)}</span><span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-black">{statusChip(h)}</span></li>)}
+            {history.filter((h) => h.kind === tab).map((h) => <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><Link href={tabHref(h.kind, h.period_start)} className="font-mono font-bold text-blue-700 underline">{h.number}</Link><span>{h.kind === "daily" ? "Daily round" : "Weekly checks"} · {dayLabel(h.period_start)}</span><span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-black">{statusChip(h)}</span></li>)}
           </ul>
         )}
       </section>

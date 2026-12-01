@@ -4,7 +4,7 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type Score = { capacity: string; quality: number; onTime: number; safety: number; documents: number; price: number; comments: string | null };
-const CAPACITY: Record<string, string> = { facility_manager: "Facility Manager", approver: "Approver", technician_1: "Technician 1", technician_2: "Technician 2" };
+const CAPACITY: Record<string, string> = { facility_manager: "Facility Manager", approver: "Approver", technician_1: "Lead Technician", technician_2: "Checking Technician" };
 const CRITERIA: Array<[string, string, string]> = [
   ["quality", "Quality of work", "Workmanship and whether the fault was properly fixed"],
   ["on_time", "On time", "Arrived and finished when agreed"],

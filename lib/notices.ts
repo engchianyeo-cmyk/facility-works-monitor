@@ -17,9 +17,12 @@ const TEXT: Record<string, { text: string; href: string }> = {
   work_order_endorsed: { text: "endorsed by the second Technician", href: "#technician-endorsement" },
   work_order_invoice_uploaded: { text: "contractor invoice uploaded — confirm receipt and record the payment", href: "#payment-heading" },
   work_order_closed: { text: "closed", href: "#execution-title" },
-  // D-49 (10 Nov 2026): Technician 2 is named on the Work Order and told when the endorsement is due.
-  work_order_second_technician_named: { text: "you are Technician 2 (independent checker) — work with Technician 1; you will check and endorse the work", href: "#technician-endorsement" },
-  work_order_endorsement_due: { text: "your endorsement as Technician 2 is due — check the work and endorse it", href: "#technician-endorsement" },
+  // D-49 (10 Nov 2026): Checking Technician is named on the Work Order and told when the endorsement is due.
+  work_order_second_technician_named: { text: "you are Checking Technician (independent checker) — work with Lead Technician; you will check and endorse the work", href: "#technician-endorsement" },
+  work_order_endorsement_due: { text: "your endorsement as Checking Technician is due — check the work and endorse it", href: "#technician-endorsement" },
+  // M43 (owner, 30 Nov 2026): shift handover.
+  work_order_handover_offered: { text: "handed over to you at the end of a shift — open it, read the note and press Accept the job", href: "" },
+  work_order_handed_over: { text: "handed over to the incoming duty Technician at the shift change", href: "" },
 };
 
 export function noticeText(event: string): { text: string; href: string } {
@@ -32,7 +35,7 @@ const APPROVERS = ["approver", "supervisor", "facility_manager", "administrator"
 export function waitingForReader(order: { status: string; assigned_technician_id: string | null; in_house_work: boolean | null; second_technician_id?: string | null } | undefined,
   reader: { id: string; role: string }, endorsedByReader = false): boolean {
   if (!order) return false;
-  // D-49: the named Technician 2 is waited for while the work is Submitted for Review and not yet endorsed by them.
+  // D-49: the named Checking Technician is waited for while the work is Submitted for Review and not yet endorsed by them.
   if (reader.role === "technician" && order.second_technician_id === reader.id) return order.status === "completed" && !endorsedByReader;
   if (reader.role === "finance") return order.status === "reviewed" && !order.in_house_work;
   if (APPROVERS.includes(reader.role)) return ["submitted", "completed"].includes(order.status) && order.assigned_technician_id !== reader.id;
@@ -62,7 +65,7 @@ export function currentNoticeIds(
       if (new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Singapore" }).format(new Date(row.created_at)) === today) current.add(row.id);
       continue;
     }
-    if (row.event_type === "pm_mode_changed") {
+    if (row.event_type === "pm_mode_changed" || row.event_type.startsWith("roster_change_")) {
       if (now - new Date(row.created_at).getTime() < CURRENT_WINDOW_HOURS * 3_600_000) current.add(row.id);
       continue;
     }

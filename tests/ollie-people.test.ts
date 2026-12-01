@@ -119,7 +119,7 @@ describe("Checklists and faults (M42, owner 30 Nov 2026)", () => {
   it("the checklist reports faults in place and shows the weekly checks", () => {
     expect(readFileSync("components/daily-round/round-checklist.tsx", "utf8")).toContain("<FaultReport");
     expect(readFileSync("components/daily-round/weekly-checklist.tsx", "utf8")).toContain("<FaultReport");
-    expect(readFileSync("app/daily-round/page.tsx", "utf8")).toContain("This week&apos;s checks");
+    expect(readFileSync("app/daily-round/page.tsx", "utf8")).toContain("This week's checks");
     expect(readFileSync("app/work-orders/[id]/page.tsx", "utf8")).toContain('data-testid="raised-from-round"');
   });
 });
@@ -130,5 +130,79 @@ describe("Ollie coordinates faults from the round (owner, 30 Nov 2026)", () => {
     expect(asksAboutDailyRound("what faults were raised today")).toBe(true);
     expect(asksAboutDailyRound("open the weekly checks")).toBe(true);
     expect(readFileSync("components/help/help-panel.tsx", "utf8")).toContain("not reported as a fault yet");
+  });
+});
+
+describe("Shift duties (M43, owner 30 Nov 2026)", () => {
+  it("Ollie explains requests, approvals, handover and who is called in an emergency", () => {
+    expect(searchHelp("how do I ask for leave").map((f) => f.id)).toContain("shift-request");
+    expect(searchHelp("who approves a swap request").map((f) => f.id)).toContain("shift-request-approve");
+    expect(searchHelp("how do I hand over a job to the next shift").map((f) => f.id)).toContain("shift-handover");
+    expect(searchHelp("who is called for an emergency").map((f) => f.id)).toContain("emergency-duty");
+    expect(stepsFor(guideForPath("/roster")!, "technician").join(" ")).toContain("Request a change");
+  });
+  it("routes every step through the database", () => {
+    const read = (p: string) => readFileSync(p, "utf8");
+    const request = read("app/api/roster/request/route.ts");
+    for (const rpc of ["request_shift_change", "respond_shift_change", "decide_shift_change", "withdraw_shift_change"]) expect(request).toContain(`"${rpc}"`);
+    const handover = read("app/api/work-orders/[id]/handover/route.ts");
+    expect(handover).toContain('"handover_work_order"');
+    expect(handover).toContain('"accept_work_order_handover"');
+    expect(read("lib/roster-handover.ts")).toContain('"roster_auto_handover"');
+    expect(read("app/work-orders/[id]/page.tsx")).toContain("<HandoverPanel");
+    expect(read("app/roster/page.tsx")).toContain("<RequestsPanel");
+  });
+});
+
+/** UAT 1 Dec 2026 (owner): Stop Ollie talking, the recommended duty Technician, the Weekly checks tab. */
+describe("Stop talking, recommended Technician and weekly review (UAT 1 Dec 2026)", () => {
+  const read = (path: string) => readFileSync(path, "utf8");
+  it("answers the new questions", () => {
+    expect(searchHelp("how do I stop Ollie talking", "technician")[0]?.id).toBe("ollie-stop-talking");
+    expect(searchHelp("who should I assign the work order to", "facility_manager")[0]?.id).toBe("assign-recommended");
+    expect(searchHelp("where can I review this week's checklist", "facility_manager")[0]?.id).toBe("round-weekly-review");
+  });
+  it("shows a Stop button while Ollie talks", () => {
+    expect(read("components/help/help-panel.tsx")).toContain("<OllieStop");
+    expect(read("components/help/ollie-stop.tsx")).toContain("Stop {name} talking");
+    expect(read("lib/help/ollie-voice.ts")).toContain("announceSpeaking(false)");
+  });
+  it("recommends the duty Technician and asks the manager to assign, not to accept", () => {
+    expect(read("components/work-orders/work-order-assignment.tsx")).toContain('data-testid="recommended-technician"');
+    expect(read("components/work-orders/technician-picker.tsx")).toContain("Recommended: on duty now");
+    expect(read("app/work-orders/[id]/page.tsx")).toContain('"Assign a Technician"');
+    expect(read("supabase/migrations/20261202120000_shift_duties.sql")).toContain("'work_order_technician_assigned', false, true, actor_id");
+  });
+  it("gives the weekly checks their own tab", () => {
+    expect(read("app/daily-round/page.tsx")).toContain('data-testid="weekly-tab"');
+  });
+});
+
+describe("Planned visit links to its Work Order (UAT 1 Dec 2026)", () => {
+  it("reads the visit's Work Order from the list the database returns", () => {
+    const data = readFileSync("lib/maintenance/data.ts", "utf8");
+    expect(data).toContain("work_order:linkedWorkOrder(");
+    expect(readFileSync("app/work-orders/[id]/page.tsx", "utf8")).toContain("a broken link (e.g. /work-orders/undefined)");
+  });
+});
+
+describe("Tell the assigned Technician on WhatsApp (UAT 1 Dec 2026)", () => {
+  it("offers a WhatsApp message the manager sends himself; FMWorks does not connect to WhatsApp", () => {
+    const tell = readFileSync("components/work-orders/whatsapp-tell.tsx", "utf8");
+    expect(tell).toContain("https://wa.me/?text=");
+    expect(readFileSync("components/work-orders/work-order-assignment.tsx", "utf8")).toContain("<WhatsAppTell");
+    expect(readFileSync("components/work-orders/technician-picker.tsx", "utf8")).toContain("<WhatsAppTell");
+    expect(searchHelp("can I tell the technician on whatsapp", "facility_manager").slice(0, 2).map((f) => f.id)).toContain("assign-recommended");
+  });
+});
+
+describe("Message a colleague on WhatsApp from Our team (UAT 1 Dec 2026)", () => {
+  it("adds a message box to each colleague and opens WhatsApp with it", async () => {
+    expect(readFileSync("app/facility-team/page.tsx", "utf8")).toContain("<MessageStaff");
+    const { whatsappNumber } = await import("@/components/facility-team/message-staff");
+    expect(whatsappNumber("9123 4567")).toBe("6591234567");
+    expect(whatsappNumber("+65 8123 4567")).toBe("6581234567");
+    expect(whatsappNumber(null)).toBeNull();
+    expect(searchHelp("send a whatsapp message to a technician", "supervisor")[0]?.id).toBe("message-staff");
   });
 });

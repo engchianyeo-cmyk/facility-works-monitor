@@ -46,8 +46,13 @@ export default function WorkOrderForm({
   // The facility the job is for (the chosen one, or the person's own) decides who is listed and ticked under Copy to.
   const [chosenFacility, setChosenFacility] = useState("");
   const copyFacility = chosenFacility || (facilities.length === 1 ? facilities[0].id : homeFacilityId);
+  // UAT 1 Dec 2026 (owner): the facility's Technicians, those on duty now first and pre-selected; any other may be chosen.
+  const facilityTechIds = (staffByFacility[copyFacility] ?? []).filter((person) => person.role === "technician").map((person) => person.id);
+  const onDutyIds = (dutyByFacility[copyFacility] ?? []).filter((personId) => facilityTechIds.includes(personId));
   const superior = role !== undefined && role !== "technician";
   const technicians = people.filter((person) => person.role === "technician");
+  const leadChoices = (facilityTechIds.length ? technicians.filter((person) => facilityTechIds.includes(person.id)) : technicians)
+    .slice().sort((a, b) => Number(onDutyIds.includes(b.id)) - Number(onDutyIds.includes(a.id)));
   const input = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm";
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -97,7 +102,7 @@ export default function WorkOrderForm({
       {!isEdit && superior && (
         <div className="grid gap-4 rounded-lg border border-violet-200 bg-violet-50 p-4 sm:grid-cols-2">
           <p className="text-sm text-violet-900 sm:col-span-2">You are creating this because the Technician is unavailable. Assign the Technician who will witness the work. You cannot approve a Work Order you created.</p>
-          <div><label className="mb-1 block text-sm font-medium">Technician 1 (does and records the work)</label><select name="assigned_technician_id" className={input} defaultValue=""><option value="">Assign later (required before submission)</option>{technicians.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></div>
+          <div><label className="mb-1 block text-sm font-medium">Lead Technician (does and records the work)</label><select key={copyFacility || "any"} name="assigned_technician_id" className={input} defaultValue={leadChoices.find((person) => onDutyIds.includes(person.id))?.id ?? ""}><option value="">Assign later (required before submission)</option>{leadChoices.map((person) => <option key={person.id} value={person.id}>{person.name}{onDutyIds.includes(person.id) ? " · on duty now (recommended)" : ""}</option>)}</select><p className="mt-1 text-xs text-violet-800">The Technician on duty now is recommended; you may choose another. The assigned Technician is told to carry out the work.</p></div>
           {facilities.length > 1 && <div><label className="mb-1 block text-sm font-medium">Facility</label><select name="facility_id" className={input} defaultValue="" onChange={(event) => setChosenFacility(event.target.value)}><option value="">From the asset or my membership</option>{facilities.map((facility) => <option key={facility.id} value={facility.id}>{facility.name}</option>)}</select></div>}
         </div>
       )}

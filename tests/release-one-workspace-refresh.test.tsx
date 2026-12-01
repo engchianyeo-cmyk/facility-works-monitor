@@ -161,15 +161,15 @@ test("D-29: an in-house Draft shows the choice with In-house staff selected", as
   expect(screen.queryByRole("button", { name: "Use a Contractor Instead" })).toBeNull();
 });
 
-test("after Physical Completion the missing final cost is red for the assigned Technician, because Technician 2 is waiting", async () => {
+test("after Physical Completion the missing final cost is red for the assigned Technician, because Checking Technician is waiting", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => workspace("completed") }));
   render(<ReleaseOneWorkspace id="work-order" role="technician" status="completed" userId="owner" />);
-  expect(await screen.findByText(/Action needed \(Technician 2 is waiting for this\)/)).toBeTruthy();
+  expect(await screen.findByText(/Action needed \(Checking Technician is waiting for this\)/)).toBeTruthy();
   cleanup();
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => workspace("completed") }));
   render(<ReleaseOneWorkspace id="work-order" role="technician" status="completed" userId="checker" />);
   await screen.findByRole("heading", { name: "Closure Financial Disposition" });
-  expect(screen.queryByText(/Technician 2 is waiting for this/)).toBeNull();
+  expect(screen.queryByText(/Checking Technician is waiting for this/)).toBeNull();
 });
 
 test("a refused Final Cost save explains why next to the Save button", async () => {

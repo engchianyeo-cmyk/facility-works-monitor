@@ -49,7 +49,7 @@ export function canSetTechnician(role: UserRole, status: string): boolean {
   return isApprovalAuthority(role) && ["draft", "submitted"].includes(status);
 }
 
-/** D-49 (10 Nov 2026): Technician 2 is named (or changed) until the work is approved as Completed; the database also refuses a change once Technician 2 has endorsed for review. */
+/** D-49 (10 Nov 2026): Checking Technician is named (or changed) until the work is approved as Completed; the database also refuses a change once Checking Technician has endorsed for review. */
 export function canSetSecondTechnician(role: UserRole, status: string): boolean {
   return isApprovalAuthority(role) && ["draft", "submitted", "approved", "assigned", "in_progress", "completed"].includes(status);
 }

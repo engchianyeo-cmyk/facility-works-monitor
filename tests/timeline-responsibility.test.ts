@@ -24,29 +24,29 @@ describe("D-34 timeline responsibility", () => {
     expect(nextStepKey(steps.map((step) => step.key === "reviewed" ? { ...step, at: null } : step), "completed")).toBe("finished");
     expect(stepPassedOver(steps, 1, "completed")).toBe(false);
   });
-  it("names the Approver for the review, and tells Technician 1 it is not theirs", () => {
+  it("names the Approver for the review, and tells Lead Technician it is not theirs", () => {
     const r = responsibilityFor("reviewed", base);
     expect(r.role).toBe("Approver");
     expect(r.who).toBe("an approver who did not raise it");
     expect(r.viewerIsResponsible).toBe(false);
     expect(responsibilityFor("reviewed", { ...base, viewer: { id: "a1", role: "approver" } }).viewerIsResponsible).toBe(true);
   });
-  it("sends Technician 1 to upload the invoice, then Finance to record the payment", () => {
-    expect(responsibilityFor("closed", base)).toMatchObject({ role: "Technician 1", href: "#payment-heading", viewerIsResponsible: true });
+  it("sends Lead Technician to upload the invoice, then Finance to record the payment", () => {
+    expect(responsibilityFor("closed", base)).toMatchObject({ role: "Lead Technician", href: "#payment-heading", viewerIsResponsible: true });
     expect(responsibilityFor("closed", { ...base, invoiceUploaded: true, viewer: { id: "f1", role: "finance" } })).toMatchObject({ role: "Finance", viewerIsResponsible: true });
     expect(responsibilityFor("closed", { ...base, inHouse: true }).role).toBe("System");
-    expect(responsibilityFor("invoiced", base)).toMatchObject({ role: "Technician 1", action: "upload the contractor invoice", href: "#payment-heading" });
+    expect(responsibilityFor("invoiced", base)).toMatchObject({ role: "Lead Technician", action: "upload the contractor invoice", href: "#payment-heading" });
   });
-  it("gives the endorsement to Technician 2, any other Technician, and links to the endorsement panel", () => {
+  it("gives the endorsement to Checking Technician, any other Technician, and links to the endorsement panel", () => {
     const r = responsibilityFor("endorse-review", { ...base, endorserName: { submission: null, review: null }, viewer: { id: "t2", role: "technician" } });
-    expect(r).toMatchObject({ role: "Technician 2", who: "any other Technician of this facility", href: "#technician-endorsement", viewerIsResponsible: true });
+    expect(r).toMatchObject({ role: "Checking Technician", who: "any other Technician of this facility", href: "#technician-endorsement", viewerIsResponsible: true });
   });
 });
 
 describe("No contractor payment (UAT 9 Nov 2026)", () => {
   const none = { ...base, contractorPayable: false, noPayment: { status: null, proposedBy: null } };
-  it("asks for No payment required instead of an invoice, and lets Technician 1 or a Supervisor propose it", () => {
-    expect(responsibilityFor("invoiced", none)).toMatchObject({ role: "Technician 1", href: "#payment-heading", viewerIsResponsible: true });
+  it("asks for No payment required instead of an invoice, and lets Lead Technician or a Supervisor propose it", () => {
+    expect(responsibilityFor("invoiced", none)).toMatchObject({ role: "Lead Technician", href: "#payment-heading", viewerIsResponsible: true });
     expect(responsibilityFor("invoiced", none).action).toContain("No payment required");
     expect(responsibilityFor("invoiced", { ...none, viewer: { id: "s1", role: "supervisor" } }).viewerIsResponsible).toBe(true);
     expect(responsibilityFor("invoiced", { ...none, viewer: { id: "a1", role: "approver" } }).viewerIsResponsible).toBe(false);

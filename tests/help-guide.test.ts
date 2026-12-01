@@ -20,7 +20,7 @@ describe("D-58 built-in Help guide", () => {
     const list = guideForPath("/work-orders")!;
     expect(stepsFor(list, "technician")[0]).toContain("+ New Work Order");
     expect(stepsFor(list, "finance")[0]).toContain("Apply filters");
-    expect(stepsFor(guideForPath("/work-orders/new")!, "supervisor").join(" ")).toContain("Technician 1");
+    expect(stepsFor(guideForPath("/work-orders/new")!, "supervisor").join(" ")).toContain("Lead Technician");
   });
 
   it("says what to do next at every Work Order stage", () => {

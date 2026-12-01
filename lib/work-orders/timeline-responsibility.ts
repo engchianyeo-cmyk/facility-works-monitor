@@ -9,7 +9,7 @@ export type TimelineStepKey =
 export type ResponsibilityContext = {
   technician1Name: string | null;
   technician1Id: string | null;
-  /** D-49 (10 Nov 2026): the named Technician 2, if any. When named, only they are responsible for the endorsement. */
+  /** D-49 (10 Nov 2026): the named Checking Technician, if any. When named, only they are responsible for the endorsement. */
   technician2Name?: string | null;
   technician2Id?: string | null;
   approverName: string | null;
@@ -26,7 +26,7 @@ export type ResponsibilityContext = {
 };
 
 export type Responsibility = {
-  role: "Technician 1" | "Technician 2" | "Approver" | "Finance" | "System";
+  role: "Lead Technician" | "Checking Technician" | "Approver" | "Finance" | "System";
   who: string;
   action: string;
   href: string;
@@ -41,16 +41,16 @@ export function responsibilityFor(key: TimelineStepKey, ctx: ResponsibilityConte
   const isT1 = Boolean(ctx.technician1Id) && ctx.viewer.id === ctx.technician1Id;
   const isT2 = ctx.viewer.role === "technician" && !isT1 && (!ctx.technician2Id || ctx.viewer.id === ctx.technician2Id);
   const isApprover = APPROVERS.includes(ctx.viewer.role) && !isT1;
-  const tech1 = (action: string, href: string, section: string): Responsibility => ({ role: "Technician 1", who: t1, action, href, section, viewerIsResponsible: isT1 });
+  const tech1 = (action: string, href: string, section: string): Responsibility => ({ role: "Lead Technician", who: t1, action, href, section, viewerIsResponsible: isT1 });
   // UAT 9 Nov 2026: a Draft with no Technician yet belongs to whoever created it (e.g. a Supervisor), who must assign the
   // field-witness Technician and finish it; they get the red box and link.
   const draftStep = (action: string, href: string, section: string): Responsibility => {
     if (ctx.technician1Id || !ctx.preparer?.id) return tech1(action, href, section);
-    return { role: "Technician 1", who: `${ctx.preparer.name ?? "the person who created the Draft"} (creator) — no Technician assigned yet`, action, href, section,
+    return { role: "Lead Technician", who: `${ctx.preparer.name ?? "the person who created the Draft"} (creator) — no Technician assigned yet`, action, href, section,
       viewerIsResponsible: ctx.viewer.id === ctx.preparer.id };
   };
   const tech2 = (stage: "submission" | "review", action: string): Responsibility => ({
-    role: "Technician 2", who: ctx.endorserName[stage] ?? ctx.technician2Name ?? "any other Technician of this facility", action,
+    role: "Checking Technician", who: ctx.endorserName[stage] ?? ctx.technician2Name ?? "any other Technician of this facility", action,
     href: "#technician-endorsement", section: "Second Technician endorsement", viewerIsResponsible: isT2,
   });
   // UAT 9 Nov 2026: whoever raised the Work Order may not approve it (the Administrator excepted, with a reason).
@@ -64,7 +64,7 @@ export function responsibilityFor(key: TimelineStepKey, ctx: ResponsibilityConte
     const status = ctx.noPayment?.status ?? null;
     if (status === "approved") return { role: "System", who: "closes automatically", action: "close now that No payment required is approved", href: "#payment-heading", section: "Contractor Invoice and Payment", viewerIsResponsible: false };
     if (status === "proposed") return { role: "Approver", who: ctx.approverName ?? "an Approver who did not propose it", action: "approve No payment required (no contractor was paid on this Work Order)", href: "#payment-heading", section: "Contractor Invoice and Payment", viewerIsResponsible: isApprover && ctx.viewer.id !== ctx.noPayment?.proposedBy };
-    return { role: "Technician 1", who: t1, action: "propose No payment required — no contractor was approved, so there is no invoice", href: "#payment-heading", section: "Contractor Invoice and Payment",
+    return { role: "Lead Technician", who: t1, action: "propose No payment required — no contractor was approved, so there is no invoice", href: "#payment-heading", section: "Contractor Invoice and Payment",
       viewerIsResponsible: isT1 || ["supervisor", "facility_manager", "administrator"].includes(ctx.viewer.role) };
   };
   switch (key) {

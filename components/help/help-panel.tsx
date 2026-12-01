@@ -11,6 +11,7 @@ import { guideForPath, relatedFaqs, searchHelp, stageAdvice, stepsFor, teamFaqs,
 import { subscribeHelpContext, type HelpWorkOrderContext } from "@/components/help/help-context";
 import { AssistantAvatar } from "@/components/help/mascot";
 import { canSpeak, playTune, readPrefs, shouldRemind, speak, stopSpeaking, writePrefs, type OlliePrefs } from "@/lib/help/ollie-voice";
+import OllieStop from "@/components/help/ollie-stop";
 
 /**
  * D-58 option B: the built-in Help guide. A button at the bottom right opens "Help on this page": steps for the
@@ -197,6 +198,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
 
   return (
     <>
+      <OllieStop name={name} />
       {remind && !open && (
         <div role="status" className="fixed bottom-20 right-4 z-40 w-72 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm shadow-lg print:hidden">
           <p className="font-semibold text-amber-950">{name}&apos;s sounds have been off for a day. Turn them on so you don&apos;t miss urgent alerts?</p>
@@ -245,7 +247,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                 <h2 className="text-lg font-bold text-slate-900">{guide?.title ?? "FMWorks"}</h2>
               </div>
             </div>
-            <button type="button" onClick={() => setOpen(false)} className="rounded-md px-2 py-1 text-sm font-semibold text-slate-600 hover:bg-white" aria-label="Close help">
+            <button type="button" onClick={() => { setOpen(false); stopSpeaking(); }} className="rounded-md px-2 py-1 text-sm font-semibold text-slate-600 hover:bg-white" aria-label="Close help">
               ✕
             </button>
           </div>
@@ -455,7 +457,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                   <button type="button" onClick={() => playTune("test", true)} className="rounded border border-slate-300 px-2 py-1 text-xs font-semibold">▶ Test sound</button>
                   <button type="button" onClick={() => playTune("alert", true)} className="rounded border border-slate-300 px-2 py-1 text-xs font-semibold">▶ Test alert</button>
                   {canSpeak() && <button type="button" onClick={() => speak(`Hello, I am ${name}, your FMWorks assistant. I will tell you when something needs your attention.`, true)} className="rounded border border-slate-300 px-2 py-1 text-xs font-semibold">▶ Test voice</button>}
-                  {canSpeak() && <button type="button" onClick={() => stopSpeaking()} className="rounded border border-slate-300 px-2 py-1 text-xs font-semibold">■ Stop</button>}
+                  {canSpeak() && <button type="button" onClick={() => stopSpeaking()} className="rounded border border-slate-300 px-2 py-1 text-xs font-semibold">■ Stop talking</button>}
                 </div>
                 {!prefs.sound && <p className="text-xs text-amber-800">Sounds are off. You may miss urgent alerts; {name} will remind you after a day.</p>}
                 <p className="text-xs text-slate-500">Saved on this device only. Sound plays after you have tapped the page once.</p>

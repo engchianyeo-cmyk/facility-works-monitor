@@ -5,6 +5,8 @@ import OnDutyCard from "@/components/roster/on-duty-card";
 import PrintButton from "@/components/print-button";
 import { RosterMode, ShiftEditor } from "@/components/roster/roster-controls";
 import RosterSetup from "@/components/roster/roster-setup";
+import { RequestChange, RequestsPanel, type ShiftRequest } from "@/components/roster/shift-requests";
+import { runShiftHandover } from "@/lib/roster-handover";
 import { getCurrentIdentity } from "@/lib/auth";
 import { facilityScope } from "@/lib/facility-scope-server";
 import { addDays, dayLabel, mondayOf, onDuty, rosterPeriod, singaporeToday, type RosterShift } from "@/lib/roster";
@@ -20,6 +22,7 @@ export default async function RosterPage({ searchParams }: { searchParams: Promi
   if (!identity) redirect("/login?next=/roster");
   const params = await searchParams;
   const supabase = await createClient();
+  await runShiftHandover(supabase);
   const scope = await facilityScope(supabase, identity, params.facility ?? null);
   const facility = scope.facilities.find((f) => f.id === scope.current) ?? scope.facilities[0];
   if (!facility) return <main className="mx-auto max-w-3xl p-8"><h1 className="text-3xl font-black">Duty roster</h1><p className="mt-4 text-slate-600">You are not on the staff of a facility yet, so there is no roster to show.</p></main>;
@@ -47,6 +50,15 @@ export default async function RosterPage({ searchParams }: { searchParams: Promi
   const hasCrews = ((crewRows ?? []) as unknown[]).length > 0;
   const supervisors = people("supervisor");
   const technicians = people("technician");
+  // M43: leave and swap requests on this facility's roster (open ones, and those decided in the last 30 days).
+  const { data: requestRows } = await supabase.from("roster_change_requests")
+    .select("id,shift_date,kind,request_type,requester_id,requester_role,partner_id,note,status,back_to_back,partner_note,decision_reason,decided_by,created_at")
+    .eq("facility_id", facility.id).gte("shift_date", addDays(today, -30)).order("shift_date").order("created_at");
+  const requests = (requestRows ?? []) as ShiftRequest[];
+  const myRole = members.find((m) => m.profile_id === identity.userId && ["supervisor", "technician"].includes(m.membership_role))?.membership_role ?? null;
+  const colleagues = myRole === "supervisor" ? supervisors.filter((p) => p.id !== identity.userId) : technicians.filter((p) => p.id !== identity.userId);
+  const nameMap = Object.fromEntries(members.map((m) => [m.profile_id, m.display_name]));
+  const isSupervisorHere = members.some((m) => m.profile_id === identity.userId && m.membership_role === "supervisor");
   const gaps = shifts.filter((s) => s.source === "unassigned" && s.shift_date >= today).length;
   const crews = ["A", "B", "C", "D"].map((code) => monthShifts.find((s) => s.crew_code === code));
   const days = Array.from({ length: 7 }, (_, i) => addDays(from, i));
@@ -93,6 +105,9 @@ export default async function RosterPage({ searchParams }: { searchParams: Promi
                         return (
                           <td key={kind} className="py-2 pr-3">
                             <Shift shift={shift} you={identity.userId} />
+                            {shift && myRole && d > today && (shift.supervisor_id === identity.userId || shift.technician_ids.includes(identity.userId)) && (
+                              <RequestChange facilityId={facility.id} date={d} kind={kind} label={`${dayLabel(d)} ${kind} shift`} colleagues={colleagues} />
+                            )}
                             {managesRoster && shift && d >= today && mode && (
                               <ShiftEditor facilityId={facility.id} date={d} kind={kind} label={`${dayLabel(d)} ${kind} shift`} supervisors={supervisors} technicians={technicians}
                                 current={{ supervisor: shift.supervisor_id, technicians: shift.technician_ids }} byHand={shift.source === "by_hand"} mode={mode} />
@@ -105,6 +120,13 @@ export default async function RosterPage({ searchParams }: { searchParams: Promi
                 </table>
               </div>
             )}
+        </section>
+      )}
+
+      {configured && (
+        <section aria-label="Leave and swap requests" className="rounded-xl border border-slate-200 bg-white p-4 print:hidden">
+          <h2 className="text-lg font-black">Leave and swap requests</h2>
+          <div className="mt-3"><RequestsPanel requests={requests} names={nameMap} me={identity.userId} canApproveSupervisorRequests={managesRoster} canApproveTechnicianRequests={managesRoster || isSupervisorHere} /></div>
         </section>
       )}
 

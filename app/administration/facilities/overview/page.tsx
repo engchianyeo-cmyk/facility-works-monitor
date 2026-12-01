@@ -138,7 +138,7 @@ export default async function FacilitiesOverviewPage() {
           <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[560px] text-sm"><tbody className="divide-y">
             <Requirement label="Designated Approver" value={approver?.display_name ?? "Not designated — any Approver of this facility"} basis="D-02, D-04" pending={!approver} />
             <Requirement label="Second Technician endorsement" value={endorsementStageLabel(row.settings?.endorsement_stage ?? DEFAULT_ENDORSEMENT_STAGE)} basis="D-11, D-20" />
-            <Requirement label="Independent checker" value="Technician 2 verifies the work and materials against the final quotation, the site evidence and, with competing quotations, the basis of the award" basis="D-25" />
+            <Requirement label="Independent checker" value="Checking Technician verifies the work and materials against the final quotation, the site evidence and, with competing quotations, the basis of the award" basis="D-25" />
             <Requirement label="Areas" value={`${row.areas} in use · ${row.pinned} pinned on layout drawings`} basis="D-17" pending={row.areas === 0} />
             <Requirement label="Layout drawings" value={row.drawings.length ? row.drawings.map((drawing) => `${drawing.code} ${drawing.title}`).join(" · ") : "None uploaded — the mock-up drawings FW-001 to FW-005 are used"} basis="D-17" pending={row.drawings.length === 0} />
             <Requirement label="Archive closed Work Orders after" value="Not set yet — Stage 2" basis="D-18 (each facility's practice)" pending />
