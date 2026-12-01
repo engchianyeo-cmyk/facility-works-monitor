@@ -402,9 +402,19 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
     ? await supabase.rpc("field_work_facility_permitted", { p_facility_id: order.facility_id })
     : { data: false };
   // M48 (owner, 1 Dec 2026): who holds the job, so a Technician of the facility can take over a job held by a non-Technician.
-  const { data: holder } = order.assigned_technician_id
-    ? await supabase.from("profiles").select("role,display_name").eq("id", order.assigned_technician_id).maybeSingle()
-    : { data: null as { role: string; display_name: string | null } | null };
+  // A Technician may not read other people's profiles, so the holder's role comes from the facility's memberships.
+  let holder: { role: string; display_name: string | null } | null = null;
+  if (order.assigned_technician_id) {
+    const { data: members } = await supabase.rpc("visible_facility_memberships");
+    const rows = ((members ?? []) as Array<{ profile_id: string; facility_id: string; membership_role: string; display_name: string | null }>)
+      .filter((row) => row.profile_id === order.assigned_technician_id);
+    const here = rows.find((row) => row.facility_id === order.facility_id);
+    holder = here
+      ? { role: here.membership_role, display_name: here.display_name }
+      : rows.some((row) => row.membership_role === "technician")
+        ? { role: "technician", display_name: rows[0].display_name }
+        : { role: "administrator", display_name: order.assigned_to ?? null };
+  }
   const takeOverAllowed = canTakeOver({
     role: identity.role, actorId: identity.userId, status, assignedTechnicianId: order.assigned_technician_id,
     holderRole: holder ? holder.role : "technician", checkingTechnicianId: order.second_technician_id ?? null,
@@ -514,7 +524,9 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   if (needsTechnician && ["facility_manager", "approver", "administrator"].includes(identity.role)) {
     allowedActions = allowedActions.filter((action) => action !== "accept" && action !== "accept_responsibility");
   }
-  const nextAction = needsTechnician
+  const nextAction = takeOverAllowed
+    ? "Take over this job"
+    : needsTechnician
     ? "Assign a Technician"
     : identity.role === "administrator" && ["assigned", "in_progress"].includes(status)
     ? operationalStage.nextAction
@@ -673,7 +685,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         model={decisionModel}
         incidentHref={relatedIncident ? `/incidents/${relatedIncident.id}` : null}
         nextAction={nextAction}
-        nextActionHref={needsTechnician ? "#primary-assignment" : undefined}
+        nextActionHref={takeOverAllowed ? "#take-over-job" : needsTechnician ? "#primary-assignment" : undefined}
         responsibility={{
           technician: resolvedAssignee,
           viewer: identity.displayName,
