@@ -264,3 +264,35 @@ describe("Ollie names the drawing that shows a place (UAT 1 Dec 2026)", () => {
     expect(readFileSync("components/help/help-panel.tsx", "utf8")).toContain("Shown on drawing {drawing.code}");
   });
 });
+
+describe("Facility readiness (Release 3 / M45)", () => {
+  const base = {
+    ok: true, facility_id: "f2", code: "F2", name: "Facility 2", staff: { facility_manager: 1, supervisor: 4, technician: 8, finance: 1 },
+    staff_without_mobile: 0, areas: 110, areas_hidden: 17, areas_with_level: 102, areas_placed: 0, drawings: 14, assets: 73, assets_critical: 22,
+    assets_without_room: 0, assets_with_manual: 0, critical_without_manual: 22, tasks: 85, critical_without_task: 0, tasks_with_checklist: 2,
+    daily_round_enabled: true, round_items: 42, round_readings_without_range: 2, roster: { mode: "automatic", technicians: 8 }, sla_agreements: 1, sla_own: 1,
+    pm_mode: "full_critical", designated_approver: true,
+  };
+  it("lights each check red, amber or green with where to fix it", async () => {
+    const { readinessChecks, readinessSummary } = await import("@/lib/facility-readiness");
+    const checks = readinessChecks(base as never);
+    const light = (key: string) => checks.find((c) => c.key === key)?.light;
+    expect(light("staff")).toBe("green");
+    expect(light("manuals")).toBe("amber");
+    expect(light("round")).toBe("amber");
+    expect(light("roster")).toBe("green");
+    expect(readinessChecks({ ...base, roster: null, drawings: 0 } as never).filter((c) => c.light === "red").map((c) => c.key)).toEqual(["drawings", "roster"]);
+    expect(readinessSummary(readinessChecks({ ...base, roster: null } as never)).text).toMatch(/^Not ready yet: 1 must be fixed/);
+    expect(checks.every((c) => c.light === "green" || c.fix)).toBe(false); // rooms-on-drawings has no fix link for a Facility Manager
+  });
+  it("Ollie answers 'Is my facility ready?' (not the roster question)", async () => {
+    const { asksAboutFacilityReadiness } = await import("@/lib/facility-readiness");
+    expect(asksAboutFacilityReadiness("Is my facility ready?")).toBe(true);
+    expect(asksAboutFacilityReadiness("what is missing in our facility set up")).toBe(true);
+    expect(asksAboutFacilityReadiness("is my facility ready for the roster?")).toBe(false);
+    expect(searchHelp("Is my facility ready?", "facility_manager")[0]?.id).toBe("facility-ready");
+    expect(searchHelp("how do I hide a room", "facility_manager")[0]?.id).toBe("hide-area");
+    expect(readFileSync("components/help/help-panel.tsx", "utf8")).toContain('data-testid="ollie-readiness"');
+    expect(readFileSync("components/site-header.tsx", "utf8")).toContain('href="/facility-readiness"');
+  });
+});

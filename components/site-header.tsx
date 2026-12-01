@@ -80,6 +80,7 @@ export default async function SiteHeader() {
           {identity && <Link href="/roster" className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Duty roster</Link>}
           {identity && <Link href="/daily-round" className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Daily round</Link>}
           {identity && <Link href="/maintenance-plan" className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Maintenance plan</Link>}
+          {identity && identity.role !== "technician" && identity.role !== "finance" && <Link href="/facility-readiness" className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Readiness</Link>}
           {identity && <Link href="/sla" className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Site SLA</Link>}
           {identity && <Link href="/operations" className="rounded-lg px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50">Operations</Link>}
           {identity && identity.role !== "technician" && <Link href="/maintenance" className="rounded-lg px-4 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50">Maintenance</Link>}

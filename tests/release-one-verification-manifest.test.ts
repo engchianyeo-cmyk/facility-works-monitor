@@ -18,7 +18,7 @@ describe("canonical non-Production Release-1 migration manifest", () => {
       ...migrations.map((name) => `supabase/migrations/${name}`),
     ]);
     expect(manifest.at(-1)).toBe(
-      "supabase/migrations/20261203120000_job_checklists.sql",
+      "supabase/migrations/20261204120000_facility_readiness.sql",
     );
   });
 

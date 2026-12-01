@@ -93,6 +93,17 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
     } catch { /* the round link is a best-effort extra */ }
   }
   const roundFound = Boolean(round?.asked);
+  // Release 3 / M45: "Is my facility ready?" — red / amber / green summary and what to fix first, with the readiness page.
+  type ReadyAnswer = { asked: boolean; facilities: Array<{ facility: string; href: string; red: number; amber: number; green: number; text: string; todo: Array<{ title: string; light: string; detail: string }> }> };
+  const [ready, setReady] = useState<ReadyAnswer | null>(null);
+  async function findReadiness() {
+    setReady(null);
+    try {
+      const response = await fetch(`/api/assistant/readiness?q=${encodeURIComponent(query.trim())}`, { cache: "no-store" });
+      if (response.ok) setReady(await response.json());
+    } catch { /* best-effort extra */ }
+  }
+  const readyFound = Boolean(ready?.asked);
   const peopleFound = Boolean(people?.intent && (people.facilities.length > 0 || (people.superAdministrators ?? []).length > 0));
   // UAT 21 Nov 2026: a step-by-step walk through the Work Order on screen, and "what should I do now?" answered from it.
   const [tour, setTour] = useState(false);
@@ -113,6 +124,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
     void findPeople();
     void findSla();
     void findRound();
+    void findReadiness();
     if (aiEnabled) void askAi();
     else void keepQuestion(results.length ? "prepared" : "none", results[0]?.id ?? null);
   }
@@ -372,6 +384,20 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                   <p className="mt-1 text-xs text-slate-600">From the facility&apos;s equipment and area lists. Check on the facility drawings.</p>
                 </div>
               )}
+              {asked && readyFound && ready && (
+                <div className="mt-2 rounded-lg border border-blue-200 bg-blue-50 p-3" data-testid="ollie-readiness">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">Facility readiness</p>
+                  {ready.facilities.length === 0 && <p className="mt-1 text-sm text-slate-700">You are not on the staff of a facility, so there is nothing to check.</p>}
+                  {ready.facilities.map((f) => (
+                    <div key={f.href} className="mt-2">
+                      <p className="text-sm font-bold text-slate-900">{f.facility}: {f.text}</p>
+                      <p className="text-xs"><span className="font-black text-red-700">{f.red} red</span> · <span className="font-black text-amber-700">{f.amber} amber</span> · <span className="font-black text-emerald-700">{f.green} green</span></p>
+                      {f.todo.length > 0 && <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-slate-800">{f.todo.map((t) => <li key={t.title}><span className={t.light === "red" ? "font-black text-red-700" : "font-black text-amber-700"}>{t.title}:</span> {t.detail}</li>)}</ul>}
+                      <a href={f.href} className="mt-1 inline-block text-sm font-semibold text-blue-700 underline">Open Facility readiness (with Fix it links)</a>
+                    </div>
+                  ))}
+                </div>
+              )}
               {asked && roundFound && round && (
                 <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3" data-testid="ollie-daily-round">
                   <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Today&apos;s Daily round</p>
@@ -410,7 +436,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                   {canSpeak() && <button type="button" onClick={() => speak(`${guide.intro} ${steps.map((step, index) => `Step ${index + 1}. ${step}`).join(" ")}`, true)} className="mt-1 rounded border border-violet-300 px-2 py-0.5 text-xs font-semibold text-violet-900">🔊 Read aloud</button>}
                 </div>
               )}
-              {asked && query.trim() && answers.length === 0 && !aiEnabled && !peopleFound && !slaFound && !roundFound && !pageGuidance && !guidance && !(places && (places.places.length > 0 || places.areas.length > 0)) && (
+              {asked && query.trim() && answers.length === 0 && !aiEnabled && !peopleFound && !slaFound && !roundFound && !readyFound && !pageGuidance && !guidance && !(places && (places.places.length > 0 || places.areas.length > 0)) && (
                 <p className="mt-2 rounded-lg bg-slate-50 p-2 text-slate-700">{name} has no prepared answer for that yet. Try a shorter question with key words (for example &quot;incident&quot;, &quot;quotation&quot;, &quot;approve&quot;), or ask your Facility Manager. Your question is passed on so the team can teach {name} the answer.</p>
               )}
               {asked && guidance && stage && workOrder && (
