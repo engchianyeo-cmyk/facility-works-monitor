@@ -65,8 +65,8 @@ export default function TechnicianEndorsement({ workOrderId, required, canEndors
   const actionNeeded = Boolean(required && canEndorse && !blocked);
   return <section id="technician-endorsement" className={`rounded-xl p-5 ${actionNeeded ? "border-4 border-red-600 bg-amber-50 shadow-lg" : "border border-amber-200 bg-amber-50"}`} aria-labelledby="technician-endorsement-title">
     {actionNeeded && <p className="mb-3 inline-block rounded bg-red-600 px-3 py-1 text-sm font-black uppercase tracking-wide text-white">Action needed — your endorsement</p>}
-    <h2 id="technician-endorsement-title" className="font-semibold text-amber-950">Second Technician endorsement</h2>
-    <p className="mt-1 text-sm text-amber-900">A second Technician of this facility confirms the Work Order is authentic. Both Technicians share joint and several responsibility. This facility: {stageSetting}.</p>
+    <h2 id="technician-endorsement-title" className="font-semibold text-amber-950">Checking Technician endorsement</h2>
+    <p className="mt-1 text-sm text-amber-900">The Checking Technician (another Technician of this facility, not the Lead Technician) confirms the Work Order is authentic. Both Technicians share joint and several responsibility. This facility: {stageSetting}.</p>
     {required && <p className="mt-2 text-sm font-bold text-amber-900">Endorsement is needed now.</p>}
     {superseded && <p role="alert" className="mt-2 rounded border border-red-200 bg-white p-2 text-sm font-semibold text-red-800">The final cost or variation order changed after the last endorsement, so it no longer counts. Check the changes and endorse again.</p>}
     {finalCost && <div className="mt-3 rounded-lg border border-amber-200 bg-white p-3 text-sm" aria-label="Final cost being endorsed">

@@ -1,7 +1,7 @@
 /** D-11: when the second Technician endorses a Work Order. The default is the owner's recommended option. */
 export const ENDORSEMENT_STAGES = [
-  { value: "before_review", label: "Before the Approver's review (recommended)", help: "The second Technician checks the completed work before the Approver reviews it." },
-  { value: "before_submission", label: "Before submission", help: "The second Technician checks the Draft — site, photos and quotation — before it is submitted for approval. Emergency work is endorsed before the review instead." },
+  { value: "before_review", label: "Before the Approver's review (recommended)", help: "The Checking Technician checks the completed work before the Approver reviews it." },
+  { value: "before_submission", label: "Before submission", help: "The Checking Technician checks the Draft — site, photos and quotation — before it is submitted for approval. Emergency work is endorsed before the review instead." },
   { value: "both", label: "Both", help: "Endorsed before submission and again before the Approver's review." },
 ] as const;
 

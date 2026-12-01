@@ -206,3 +206,61 @@ describe("Message a colleague on WhatsApp from Our team (UAT 1 Dec 2026)", () =>
     expect(searchHelp("send a whatsapp message to a technician", "supervisor")[0]?.id).toBe("message-staff");
   });
 });
+
+describe("Managers assign, they do not accept an unassigned job (UAT 1 Dec 2026)", () => {
+  it("hides Accept assignment from the Facility Manager on an unassigned job", () => {
+    expect(readFileSync("app/work-orders/[id]/page.tsx", "utf8")).toContain('needsTechnician && ["facility_manager", "approver", "administrator"].includes(identity.role)');
+  });
+});
+
+describe("Job checklist on planned maintenance Work Orders (M44, UAT 1 Dec 2026)", () => {
+  it("shows the checklist, gates completion and is part of the walk-through", async () => {
+    const page = readFileSync("app/work-orders/[id]/page.tsx", "utf8");
+    expect(page).toContain("<JobChecklist");
+    expect(page).toContain("Job checklist: ${checklistLeft} item");
+    expect(readFileSync("app/api/work-orders/[id]/transition/route.ts", "utf8")).toContain('"CHECKLIST_INCOMPLETE"');
+    expect(readFileSync("app/maintenance/[id]/page.tsx", "utf8")).toContain("<ChecklistEditor");
+    const { workOrderTour } = await import("@/lib/help/work-order-tour");
+    expect(workOrderTour("in_progress", "technician", true, true).map((s) => s.title)).toContain("Work through the job checklist");
+    expect(workOrderTour("in_progress", "technician", true, false).map((s) => s.title)).not.toContain("Work through the job checklist");
+    expect(searchHelp("how do I do the job checklist", "technician")[0]?.id).toBe("job-checklist");
+  });
+  it("checks readings against the Normal range", async () => {
+    const { outOfRange, normalText, missingCount } = await import("@/lib/job-checklist");
+    const item = { reading_unit: "kV", reading_min: 40, reading_max: null };
+    expect(normalText(item)).toBe("40 kV or more");
+    expect(outOfRange(item, 35)).toBe(true);
+    expect(outOfRange(item, 52)).toBe(false);
+    expect(missingCount([{ id: "a", active: true } as never, { id: "b", active: true } as never], [{ item_id: "a" } as never])).toBe(1);
+  });
+});
+
+describe("Guide to mark the location on the drawing (UAT 1 Dec 2026)", () => {
+  it("shows a 4-step guide by the drawing tools and answers the question", async () => {
+    expect(readFileSync("components/work-orders/drawing-markup-editor.tsx", "utf8")).toContain("How to mark the location (4 steps)");
+    expect(searchHelp("how do I mark the location on the drawing", "technician")[0]?.id).toBe("mark-location");
+    const { workOrderTour } = await import("@/lib/help/work-order-tour");
+    expect(workOrderTour("draft", "technician", true).find((s) => s.title === "3 · Mark the location")?.text).toContain("★ Location star");
+  });
+});
+
+describe("Ollie names the drawing that shows a place (UAT 1 Dec 2026)", () => {
+  const D = [
+    { id: "1", code: "PB-001", title: "Site Plan", revision: "P3" },
+    { id: "2", code: "PB-101", title: "Level 1 (1st Storey) - Warehouse, Receiving and Dispatch", revision: "P3" },
+    { id: "3", code: "PB-102", title: "Level 1 Mezzanine - Offices, Vaults and FM Workshop", revision: "P3" },
+    { id: "4", code: "PB-103", title: "Level 2 (2nd Storey) - Warehouse and Cold Rooms", revision: "P3" },
+    { id: "6", code: "PB-105", title: "Roof Plan", revision: "P3" },
+    { id: "7", code: "PB-201", title: "Sections A-A", revision: "P3" },
+  ];
+  it("finds the floor plan from the room number or the area's level", async () => {
+    const { drawingForPlace, placeTerms } = await import("@/lib/help/places");
+    expect(placeTerms("Which drawing shows the location of the Main LV Switch Room & Substation")).toEqual(["main", "switch", "substation"]);
+    expect(drawingForPlace({ text: "1.13 Main LV Switch Room & Substation" }, D)?.code).toBe("PB-101");
+    expect(drawingForPlace({ code: "M1-13", level: "1st Storey mezzanine" }, D)?.code).toBe("PB-102");
+    expect(drawingForPlace({ code: "2-07", level: "2nd Storey" }, D)?.code).toBe("PB-103");
+    expect(drawingForPlace({ reference: "PB-001", code: "X" }, D)?.code).toBe("PB-001");
+    expect(drawingForPlace({ text: "Pump room" }, D)).toBeNull();
+    expect(readFileSync("components/help/help-panel.tsx", "utf8")).toContain("Shown on drawing {drawing.code}");
+  });
+});

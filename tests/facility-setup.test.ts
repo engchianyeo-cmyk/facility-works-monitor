@@ -177,7 +177,7 @@ describe("Work Order page tidy-up (27 Oct UAT review)", () => {
     expect(page()).toContain('const predictive = ["condition_based", "predictive"].includes(order.source);');
   });
   it("uses the lifecycle v2 steps in the Workflow timeline", () => {
-    expect(page()).toContain("Second Technician endorses (work and final cost)");
+    expect(page()).toContain("Checking Technician endorses (work and final cost)");
     // UAT 9 Nov 2026: steps are named as actions, so the NEXT card reads as what has to happen next.
     for (const label of ["Create the Draft", "Submit for approval", "Approve as Completed", "Upload the contractor invoice", "Close (paid, or no payment due)"]) expect(page()).toContain(`label: "${label}"`);
     expect(page()).not.toContain('["accepted_at", "Accepted"]');
@@ -388,7 +388,7 @@ describe("All facilities overview (UAT 30 Oct 2026)", () => {
     expect(page).not.toMatch(/rpc\("admin_(save|set|add|register|remove)/);
   });
   it("lists every facility, its users and its requirements, plus company-wide settings", () => {
-    for (const text of ["Summary (", "Users of this facility", "Designated Approver", "Second Technician endorsement", "Independent checker", "Layout drawings",
+    for (const text of ["Summary (", "Users of this facility", "Designated Approver", "Checking Technician endorsement", "Independent checker", "Layout drawings",
       "Archive closed Work Orders after", "Off-site copy frequency", "Company-wide (applies to every facility)", "Approval limits", "Quotations required", "Contractor payment terms", "Company-wide users"]) {
       expect(page).toContain(text);
     }

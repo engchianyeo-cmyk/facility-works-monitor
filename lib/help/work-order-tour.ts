@@ -16,17 +16,22 @@ const T = {
   actions: { text: "Work Order actions" },
   tech2: { id: "technician-2" },
   cost: { id: "cost-summary-heading" },
+  checklist: { id: "job-checklist" },
+  markup: { id: "drawing-markup-heading", text: "Drawings & Documents" },
 } as const;
 
 const intro: TourStep = { target: null, title: "Let's go through this Work Order", text: "I'll show you each part of the page you need, one at a time, and what to do there. Press Next to move on; you can stop at any time." };
 const timeline: TourStep = { target: T.timeline, title: "1 · Where the job is", text: "The Workflow timeline shows every stage. The highlighted card is where the job is now, and it names who acts next. If that's you, the section you must act on is outlined in red." };
 const asset: TourStep = { target: T.asset, title: "The equipment", text: "This is the equipment the job is for, with its location and how critical it is. Open it to see its history and the O&M manual." };
 
+/** M44 (owner, 1 Dec 2026): planned maintenance with a job checklist — the walk-through takes the Technician through it. */
+const checklistStep: TourStep = { target: T.checklist, title: "Work through the job checklist", text: "This job has a checklist (e.g. the annual transformer service). Go through it item by item and press OK or Not OK for each; enter the reading where asked and compare it with the Normal range. Not OK needs a note, and anything needing more work gets its own Work Order. Physical completion can be submitted only when every item is recorded." };
+
 function technicianSteps(status: string, inHouse: boolean): TourStep[] {
   switch (status) {
     case "draft": return [
       { target: T.nextSteps, title: "2 · Your checklist", text: "This box lists what is still missing before you can submit. Each item turns green when done." },
-      { target: T.drawings, title: "3 · Mark the location", text: "Choose the layout plan, pick the ★ Location star tool, click the spot where the work is and press Save. Anyone, even Finance, can then find it." },
+      { target: T.markup, title: "3 · Mark the location", text: "Follow the blue box \"How to mark the location\": 1. choose the Layout plan of the floor, 2. press ★ Location star, 3. tap the exact spot (zoom in first on a phone), 4. press Save markup. Anyone, even Finance, can then find it. Wrong spot? Tap the star, then Delete." },
       { target: T.evidence, title: "4 · Add a Before photo", text: "Take or upload a photo of the problem before you start. Photos are kept with the job." },
       { target: T.actions, title: "5 · Submit for approval", text: inHouse ? "When the checklist is complete, press Submit for approval." : "For contractor work, attach the quotation(s) first, then press Submit for approval." },
     ];
@@ -60,8 +65,15 @@ function otherSteps(status: string): TourStep[] {
   ];
 }
 
-export function workOrderTour(status: string, role: UserRole | null | undefined, inHouse: boolean): TourStep[] {
-  const middle = role === "technician" ? technicianSteps(status, inHouse) : otherSteps(status);
+export function workOrderTour(status: string, role: UserRole | null | undefined, inHouse: boolean, checklist = false): TourStep[] {
+  let middle = role === "technician" ? technicianSteps(status, inHouse) : otherSteps(status);
+  if (checklist && ["assigned", "in_progress"].includes(status)) {
+    // The checklist comes just before recording the work (or as the last step when the job is not started yet).
+    const at = middle.findIndex((step) => /Record what you did/.test(step.title));
+    middle = at >= 0 ? [...middle.slice(0, at), checklistStep, ...middle.slice(at)] : [...middle, checklistStep];
+  } else if (checklist) {
+    middle = [...middle, { ...checklistStep, title: "The job checklist", text: "This job has a checklist. It is recorded item by item while the work is done (Assigned or In progress), and kept with the Work Order." }];
+  }
   return [intro, timeline, ...middle, asset, { target: null, title: "That's it", text: "Ask me any time with the Help button. Tip: Ollie's top box on every Work Order always says what you do next." }];
 }
 

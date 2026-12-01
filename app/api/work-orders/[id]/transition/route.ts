@@ -27,6 +27,12 @@ async function transitionWorkOrder(request: NextRequest, { params }: RouteContex
   delete payload.action;
 
   const supabase = await createClient();
+  // M44 (owner, 1 Dec 2026): a planned maintenance job with a job checklist is submitted only when every item is recorded.
+  if (action === "submit_physical_completion") {
+    const { data: left, error: checklistError } = await supabase.rpc("job_checklist_missing", { p_work_order_id: id });
+    if (checklistError) return transportFailure("transition");
+    if (Number(left) > 0) return errorResponse("CHECKLIST_INCOMPLETE", `Record every item of the Job checklist first (${left} not yet recorded).`, 409);
+  }
   const requestResult = action === "review"
     ? await supabase.rpc("verify_completed_work", {
         p_work_order_id: id,

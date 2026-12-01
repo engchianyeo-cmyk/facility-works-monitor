@@ -18,7 +18,7 @@ export const TEAM_ROLES = {
   facility_administrator: { title: "Facility Administrator", duty: "Keeps this facility's set-up up to date: staff, areas, drawings and contractors." },
   facility_manager: { title: "Facility Manager", duty: "Runs the facility day to day; reviews performance, SLA and the maintenance plan." },
   supervisor: { title: "Supervisor", duty: "Plans maintenance, assigns Technicians to Work Orders and tasks, checks work before it closes." },
-  technician: { title: "Technicians", duty: "Do the checks and repairs, record the work and photos; the second Technician checks it." },
+  technician: { title: "Technicians", duty: "Do the checks and repairs, record the work and photos; the Checking Technician checks it." },
   approver: { title: "Approver", duty: "Approves Work Orders and quotations within the approval limits." },
   finance: { title: "Finance", duty: "Checks invoices against the approved work and records payment." },
 } as const;

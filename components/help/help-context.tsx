@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 
 /** D-58: a page tells the Help panel which Work Order stage it shows (no data leaves the page). */
-export type HelpWorkOrderContext = { id: string; reference: string; status: string; inHouse: boolean; missing?: string[] };
+export type HelpWorkOrderContext = { id: string; reference: string; status: string; inHouse: boolean; missing?: string[]; checklist?: boolean };
 
 type Listener = (context: HelpWorkOrderContext | null) => void;
 let current: HelpWorkOrderContext | null = null;
@@ -22,11 +22,11 @@ function publish(next: HelpWorkOrderContext | null) {
   for (const listener of listeners) listener(next);
 }
 
-export default function HelpContext({ id, reference, status, inHouse, missing = [] }: HelpWorkOrderContext) {
+export default function HelpContext({ id, reference, status, inHouse, missing = [], checklist = false }: HelpWorkOrderContext) {
   const missingKey = missing.join("|");
   useEffect(() => {
-    publish({ id, reference, status, inHouse, missing: missingKey ? missingKey.split("|") : [] });
+    publish({ id, reference, status, inHouse, missing: missingKey ? missingKey.split("|") : [], checklist });
     return () => publish(null);
-  }, [id, reference, status, inHouse, missingKey]);
+  }, [id, reference, status, inHouse, missingKey, checklist]);
   return null;
 }

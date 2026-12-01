@@ -154,6 +154,17 @@ export default function DrawingMarkupEditor({ workOrderId, drawing, assetMarker,
       <div><p className="text-xs font-black uppercase text-blue-700">Technician markup</p><h3 id="drawing-markup-heading" className="text-lg font-bold">{drawing.code} · Revision {drawing.revision}</h3></div>
       <span className="text-xs text-slate-500">{saved.length} saved · {drafts.length} unsaved</span>
     </div>
+    {/* UAT 1 Dec 2026 (owner): a guide for newcomers, open until the first mark is saved. */}
+    {canMutate && <details open={saved.length === 0} className="mt-3 rounded-lg border-2 border-blue-200 bg-blue-50 p-3 text-sm text-blue-950" data-testid="location-guide">
+      <summary className="cursor-pointer font-black">How to mark the location (4 steps)</summary>
+      <ol className="mt-2 list-decimal space-y-1 pl-5">
+        <li>Under <strong>Layout plan</strong> above, choose the plan of the floor or area where the work is.</li>
+        <li>Press <strong>★ Location star</strong> in the tools below.</li>
+        <li>Tap (or click) the exact spot on the drawing. On a phone, zoom in with two fingers first.</li>
+        <li>Press <strong>Save markup</strong>. The star stays on the drawing, so anyone can find the place.</li>
+      </ol>
+      <p className="mt-2 text-xs">Wrong spot? Before saving press <strong>Undo</strong>; after saving, tap the star so it turns blue and press <strong>Delete</strong>. Arrows, circles and notes can be added the same way.</p>
+    </details>}
     {canMutate && <div className="mt-3 flex flex-wrap items-end gap-2 rounded-lg border bg-slate-50 p-3" role="toolbar" aria-label="Drawing markup tools">
       <div className="flex flex-wrap gap-1">{TOOLS.map((item)=><button key={item.value} type="button" onClick={()=>setTool(item.value)} aria-pressed={tool===item.value} className={`min-h-10 rounded border px-3 text-sm font-semibold ${tool===item.value?"border-blue-700 bg-blue-700 text-white":"bg-white text-slate-800"}`}>{item.label}</button>)}</div>
       <label className="min-w-52 flex-1 text-xs font-bold">Annotation note<input value={note} onChange={(event)=>setNote(event.target.value)} maxLength={1000} className="mt-1 min-h-10 w-full rounded border bg-white px-3 text-sm"/></label>

@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 import HandoverPanel from "@/components/work-orders/handover-panel";
+import JobChecklist from "@/components/work-orders/job-checklist";
+import { loadWorkOrderChecklist } from "@/lib/job-checklist-data";
+import { missingCount } from "@/lib/job-checklist";
 import { runShiftHandover } from "@/lib/roster-handover";
 import { onDuty } from "@/lib/roster";
 import FixedBefore, { type LearningMatch } from "@/components/fault-library/fixed-before";
@@ -58,7 +61,7 @@ function timelineSteps(order: Record<string, unknown>, endorsedAt: { submission:
   const steps: Array<{ key: string; label: string; at: string | null; note?: string }> = [
     { key: "created", label: "Create the Draft", at: at(order.created_at) },
   ];
-  if (["before_submission", "both"].includes(endorsementSetting) && !order.emergency_work) steps.push({ key: "endorse-submission", label: "Second Technician checks the Draft", at: endorsedAt.submission });
+  if (["before_submission", "both"].includes(endorsementSetting) && !order.emergency_work) steps.push({ key: "endorse-submission", label: "Checking Technician checks the Draft", at: endorsedAt.submission });
   steps.push(
     { key: "submitted", label: "Submit for approval", at: at(order.submitted_at) },
     { key: "approved", label: "Approve", at: at(order.approved_at) },
@@ -66,7 +69,7 @@ function timelineSteps(order: Record<string, unknown>, endorsedAt: { submission:
     { key: "finished", label: "Finish the work", at: at(order.actual_work_ended_at) },
     { key: "completed", label: "Submit Physical Completion", at: at(order.completed_at) },
   );
-  if (["before_review", "both"].includes(endorsementSetting) || order.emergency_work) steps.push({ key: "endorse-review", label: "Second Technician endorses (work and final cost)", at: endorsedAt.review });
+  if (["before_review", "both"].includes(endorsementSetting) || order.emergency_work) steps.push({ key: "endorse-review", label: "Checking Technician endorses (work and final cost)", at: endorsedAt.review });
   steps.push(
     { key: "reviewed", label: "Approve as Completed", at: at(order.reviewed_at) },
   );
@@ -246,7 +249,13 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const revisedQuotationCount = savedFinalCost?.variation_order === true
     ? (await supabase.from("work_order_final_cost_documents").select("id", { count: "exact", head: true }).eq("final_cost_submission_id", savedFinalCost.id).is("deleted_at", null)).count ?? 0
     : 0;
+  // M44 (owner, 1 Dec 2026): planned maintenance with a job checklist — every item recorded before physical completion.
+  const checklist = await loadWorkOrderChecklist(supabase, id, (order as { pm_occurrence_id?: string | null }).pm_occurrence_id ?? null);
+  const checklistLeft = missingCount(checklist.items, checklist.results);
+  const canRecordChecklist = ["assigned", "in_progress"].includes(status)
+    && (order.assigned_technician_id === identity.userId || ["supervisor", "facility_manager", "approver", "administrator"].includes(identity.role));
   const completionMissing = [
+    checklistLeft > 0 ? `Job checklist: ${checklistLeft} item${checklistLeft === 1 ? "" : "s"} not yet recorded.` : null,
     !String(order.completion_notes ?? "").trim() ? "Work-performed statement has not been recorded." : null,
     order.actual_labour_hours === null || Number(order.actual_labour_hours) < 0 ? "Valid cumulative labour hours have not been recorded." : null,
     !hasActiveAfterEvidence ? "At least one active After photo or PDF is required." : null,
@@ -489,6 +498,11 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   // UAT 1 Dec 2026 (owner): an approved job with no Technician asks the manager to assign one (the duty Technician is
   // recommended), instead of offering "Accept assignment", which would make the manager the Technician himself.
   const needsTechnician = assignmentAllowed && !order.assigned_technician_id && !order.assigned_vendor_id && !order.assigned_team_id;
+  // UAT 1 Dec 2026 (owner): a Facility Manager, Approver or Super-Administrator assigns a Technician; he is not offered
+  // "Accept assignment" / "Accept Work" on an unassigned job, which would make him the job's Technician himself.
+  if (needsTechnician && ["facility_manager", "approver", "administrator"].includes(identity.role)) {
+    allowedActions = allowedActions.filter((action) => action !== "accept" && action !== "accept_responsibility");
+  }
   const nextAction = needsTechnician
     ? "Assign a Technician"
     : identity.role === "administrator" && ["assigned", "in_progress"].includes(status)
@@ -637,7 +651,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   return (
     <main className="mx-auto max-w-5xl space-y-8 p-4 sm:p-6 lg:p-8">
       <Link href="/work-orders" className="text-sm font-medium text-blue-700 hover:underline">← All work orders</Link>
-      <HelpContext id={id} reference={order.work_order_number ?? "Work Order"} status={status} inHouse={Boolean(order.in_house_work)} missing={draftMissing.map(String)} />
+      <HelpContext id={id} reference={order.work_order_number ?? "Work Order"} status={status} inHouse={Boolean(order.in_house_work)} missing={draftMissing.map(String)} checklist={checklist.items.length > 0} />
 
       <WorkOrderDecisionHeader
         reference={order.work_order_number}
@@ -834,6 +848,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         </details>
       </section>
 
+      {checklist.items.length > 0 && <JobChecklist workOrderId={id} items={checklist.items} results={checklist.results} canRecord={canRecordChecklist} names={Object.fromEntries(nameById)} />}
       <HandoverPanel workOrderId={id} canHandOver={canHandOver} offered={offeredHandover ? { id: offeredHandover.id, from: offeredHandover.from, note: offeredHandover.note } : null}
         technicians={handoverTechnicians} history={handovers} />
       {raisedFrom && <section className="rounded-xl border-2 border-amber-300 bg-amber-50 p-5 shadow-sm" data-testid="raised-from-round">

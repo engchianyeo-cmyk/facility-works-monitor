@@ -42,7 +42,7 @@ export default function FacilitySettingsForm({ facilityId, facilityName, approve
       <span className="mt-1 block text-sm font-normal text-slate-600">The designated Approver is notified first. The facility&apos;s Supervisor and Facility Manager may still approve within their limits.</span>
     </label>
     <fieldset>
-      <legend className="font-semibold">When the second Technician endorses the Work Order</legend>
+      <legend className="font-semibold">When the Checking Technician endorses the Work Order</legend>
       <div className="mt-2 space-y-2">
         {ENDORSEMENT_STAGES.map((option) => (
           <label key={option.value} className={`flex min-h-11 cursor-pointer gap-3 rounded-lg border p-3 ${chosenStage === option.value ? "border-blue-500 bg-blue-50" : "border-slate-200"}`}>

@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { FoundArea, FoundPlace } from "@/lib/help/places";
+import type { FoundArea, FoundPlace, PlaceDrawing } from "@/lib/help/places";
+import { facilityDrawingSrc } from "@/lib/facility-drawings";
 import WorkOrderTour from "@/components/help/work-order-tour";
 import { asksForGuidance, workOrderTour } from "@/lib/help/work-order-tour";
 import type { UserRole } from "@/lib/auth";
@@ -208,7 +209,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
           </div>
         </div>
       )}
-      {tour && workOrder && <WorkOrderTour steps={workOrderTour(workOrder.status, role, workOrder.inHouse)} name={name} onClose={() => setTour(false)} />}
+      {tour && workOrder && <WorkOrderTour steps={workOrderTour(workOrder.status, role, workOrder.inHouse, Boolean(workOrder.checklist))} name={name} onClose={() => setTour(false)} />}
       {firstTip && !open && !tour && !remind && (
         <div role="status" className="fixed bottom-20 right-4 z-40 w-72 rounded-2xl border border-violet-300 bg-violet-50 p-3 text-sm shadow-lg print:hidden">
           <p className="font-semibold text-violet-950">First time on a Work Order? I can walk you through this one, step by step.</p>
@@ -364,8 +365,8 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                 <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Found in your facilities</p>
                   <ul className="mt-1 space-y-1.5">
-                    {places.places.map((place) => <li key={`${place.facility}|${place.location}`} className="text-slate-800"><span className="font-semibold">{place.location}</span>{place.facility ? ` · ${place.facility}` : ""}<span className="block text-xs text-slate-600">Equipment there: {place.equipment.join("; ")}</span></li>)}
-                    {places.areas.map((area) => <li key={`${area.facility}|${area.code}`} className="text-slate-800"><span className="font-semibold">{area.name}</span> ({area.code}){area.facility ? ` · ${area.facility}` : ""}</li>)}
+                    {places.places.map((place) => <li key={`${place.facility}|${place.location}`} className="text-slate-800"><span className="font-semibold">{place.location}</span>{place.facility ? ` · ${place.facility}` : ""}<span className="block text-xs text-slate-600">Equipment there: {place.equipment.join("; ")}</span>{place.drawing && <DrawingLink drawing={place.drawing} />}</li>)}
+                    {places.areas.map((area) => <li key={`${area.facility}|${area.code}`} className="text-slate-800"><span className="font-semibold">{area.name}</span> ({area.code}){area.facility ? ` · ${area.facility}` : ""}{area.drawing && <DrawingLink drawing={area.drawing} />}</li>)}
                   </ul>
                   {places.note && <p className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">{places.note}</p>}
                   <p className="mt-1 text-xs text-slate-600">From the facility&apos;s equipment and area lists. Check on the facility drawings.</p>
@@ -476,5 +477,14 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
         </aside>
       )}
     </>
+  );
+}
+
+/** UAT 1 Dec 2026: the layout plan that shows a place found by Ollie, opened in a new tab. */
+function DrawingLink({ drawing }: { drawing: PlaceDrawing }) {
+  return (
+    <a href={facilityDrawingSrc(drawing.id)} target="_blank" rel="noopener" className="mt-0.5 block text-xs font-bold text-blue-700 underline" data-testid="place-drawing">
+      Shown on drawing {drawing.code} — {drawing.title}{drawing.revision ? ` (Rev ${drawing.revision})` : ""} · open
+    </a>
   );
 }

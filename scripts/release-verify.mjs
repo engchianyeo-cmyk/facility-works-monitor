@@ -236,6 +236,7 @@ async function main() {
   sql("tests/sql/facility_manager_pm_mode.test.sql");
   sql("tests/sql/weekly_checks.test.sql");
   sql("tests/sql/shift_duties.test.sql");
+  sql("tests/sql/job_checklists.test.sql");
   const env = {
     ...process.env,
     ...identities,
