@@ -88,6 +88,32 @@ export function canAct(
   return false;
 }
 
+/**
+ * M48 (owner, 1 Dec 2026): "it must always allow the right Technician to do the necessary work". A Technician of the
+ * facility may take over a job held by someone who is not a Technician (a Facility Manager, Supervisor or Administrator
+ * who pressed Accept). A job held by another Technician is not taken over: the Facility Manager reassigns it, or it is
+ * handed over. PostgreSQL (accept_work_responsibility) decides; this only shows the button.
+ */
+export function canTakeOver(input: {
+  role: UserRole;
+  actorId: string;
+  status: string;
+  assignedTechnicianId: string | null;
+  holderRole: string | null;
+  checkingTechnicianId?: string | null;
+  contractorOrTeam?: boolean;
+  facilityMember: boolean;
+}): boolean {
+  return input.role === "technician"
+    && input.facilityMember
+    && Boolean(input.assignedTechnicianId)
+    && input.assignedTechnicianId !== input.actorId
+    && input.holderRole !== "technician"
+    && input.checkingTechnicianId !== input.actorId
+    && !input.contractorOrTeam
+    && ["approved", "assigned", "in_progress"].includes(input.status);
+}
+
 export function canRecordWork(context: WorkflowContext): boolean {
   if (!["assigned", "in_progress"].includes(context.status)) return false;
   return FIELD_EXECUTION_ROLES.includes(context.role) && context.actorId === context.assignedTechnicianId;

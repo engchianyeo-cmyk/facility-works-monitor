@@ -38,11 +38,12 @@ import AssetLinkControl from "@/components/assets/asset-link-control";
 import { getCurrentIdentity } from "@/lib/auth";
 import { assetReferenceLabel } from "@/lib/assets/presentation";
 import { canLinkWorkOrderAsset, type AssetSummary } from "@/lib/assets/types";
-import { operationalLabel, workOrderStatusLabel } from "@/lib/product-terminology";
+import { operationalLabel, roleLabel, workOrderStatusLabel } from "@/lib/product-terminology";
 import { createClient } from "@/lib/supabase/server";
 import { buildWorkOrderDecisionModel, safeHumanLabel } from "@/lib/work-orders/decision-header";
 import { authorizedExecutionActions } from "@/lib/work-orders/execution-interaction";
-import { canAct, canAssign, canEdit, canRecordWork, canSetSecondTechnician, canSetTechnician, isApprovalAuthority, isPreparer } from "@/lib/work-orders/permissions";
+import { TakeOverJob } from "@/components/work-orders/take-over-job";
+import { canAct, canAssign, canTakeOver, canEdit, canRecordWork, canSetSecondTechnician, canSetTechnician, isApprovalAuthority, isPreparer } from "@/lib/work-orders/permissions";
 import { deriveWorkOrderOperationalStage } from "@/lib/work-orders/operational-stage";
 import { FACILITY_DRAWING_COLUMNS, facilityDrawingSrc, markupDrawingsFor, type FacilityDrawingRow } from "@/lib/facility-drawings";
 import { activeReworkContext, reworkHistory } from "@/lib/work-orders/rework";
@@ -400,6 +401,16 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const fieldFacilityPermission = order.facility_id
     ? await supabase.rpc("field_work_facility_permitted", { p_facility_id: order.facility_id })
     : { data: false };
+  // M48 (owner, 1 Dec 2026): who holds the job, so a Technician of the facility can take over a job held by a non-Technician.
+  const { data: holder } = order.assigned_technician_id
+    ? await supabase.from("profiles").select("role,display_name").eq("id", order.assigned_technician_id).maybeSingle()
+    : { data: null as { role: string; display_name: string | null } | null };
+  const takeOverAllowed = canTakeOver({
+    role: identity.role, actorId: identity.userId, status, assignedTechnicianId: order.assigned_technician_id,
+    holderRole: holder ? holder.role : "technician", checkingTechnicianId: order.second_technician_id ?? null,
+    contractorOrTeam: Boolean(order.assigned_vendor_id || order.assigned_team_id), facilityMember: fieldFacilityPermission.data === true,
+  });
+  const heldByManager = Boolean(holder && holder.role !== "technician" && ["approved", "assigned", "in_progress"].includes(status));
   const { data: openDocumentCorrection } = await supabase
     .from("work_order_document_corrections")
     .select("id,reason")
@@ -812,6 +823,15 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       )}
       <CopiedParties workOrderId={id} people={people} selected={copiedIds} canEdit={copiedEditable} />
 
+      {takeOverAllowed && holder && (
+        <TakeOverJob workOrderId={id} holderName={holder.display_name ?? "someone"} holderRole={roleLabel(holder.role)} />
+      )}
+      {heldByManager && !takeOverAllowed && identity.role !== "technician" && (
+        <p data-testid="held-by-manager" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          This job is held by <strong>{holder?.display_name ?? "someone"}</strong> ({roleLabel(holder?.role ?? "")}), not by a Technician.
+          Any Technician of this facility can open it and press <strong>Take over this job</strong> to do the work{assignmentAllowed ? ", or assign a Technician below" : ""}.
+        </p>
+      )}
       {assignmentAllowed && (
         <section id="primary-assignment" className="scroll-mt-24 rounded-xl border border-violet-200 bg-violet-50 p-5">
           <h2 className="font-semibold text-violet-950">Who does the work</h2>

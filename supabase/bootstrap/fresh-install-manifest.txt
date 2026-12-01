@@ -111,3 +111,4 @@ supabase/migrations/20261203120000_job_checklists.sql
 supabase/migrations/20261204120000_facility_readiness.sql
 supabase/migrations/20261205120000_sheet_imports.sql
 supabase/migrations/20261206120000_staff_labels.sql
+supabase/migrations/20261207120000_technician_does_the_work.sql
