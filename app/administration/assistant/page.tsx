@@ -6,7 +6,8 @@ import AssistantSettingsForm from "@/components/help/assistant-settings-form";
 import AssistantTeaching, { type AskedQuestion, type TeamAnswerRow } from "@/components/help/assistant-teaching";
 
 /** D-58 / M33: the assistant's name and picture (Super-Administrator) and what it learns (the facility team). */
-export default async function AssistantAdministrationPage() {
+export default async function AssistantAdministrationPage({ searchParams }: { searchParams?: Promise<{ teach?: string }> }) {
+  const teach = ((await searchParams)?.teach ?? "").slice(0, 300);
   const identity = await getCurrentIdentity();
   const editor = identity && ["administrator", "facility_administrator", "facility_manager"].includes(identity.role);
   if (!identity || !editor) {
@@ -32,7 +33,7 @@ export default async function AssistantAdministrationPage() {
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">Assistant</h1>
         <p className="mt-1 text-sm text-slate-500">{settings.name} helps people on every page (the Help button). It learns from the questions people ask: answer the ones it could not, and it gives your answer from then on.</p>
       </div>
-      <AssistantTeaching name={settings.name} questions={(questions.data ?? []) as AskedQuestion[]} answers={(answers.data ?? []) as TeamAnswerRow[]} />
+      <AssistantTeaching teach={teach} name={settings.name} questions={(questions.data ?? []) as AskedQuestion[]} answers={(answers.data ?? []) as TeamAnswerRow[]} />
       {identity.role === "administrator" && <>
         <h2 className="text-xl font-bold text-slate-900">Name and picture</h2>
         <AssistantSettingsForm name={settings.name} pictureUrl={settings.pictureUrl} />

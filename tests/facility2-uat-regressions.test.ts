@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { searchHelp } from "@/lib/help/guide-content";
+import { didYouMean, searchHelp } from "@/lib/help/guide-content";
 import { workOrderTour } from "@/lib/help/work-order-tour";
 import { asksAboutMyChecker, checkerSummary } from "@/lib/help/checker";
 import { canTakeOver } from "@/lib/work-orders/permissions";
@@ -140,5 +140,35 @@ describe("Ollie understands the team's own words", () => {
 describe("F2-17 planned jobs say how often and for which equipment", () => {
   it("Ollie explains the title", () => {
     expect(searchHelp("what does weekly mean in the work order title", "technician").slice(0, 2).map((f) => f.id)).toContain("planned-job-title");
+  });
+});
+
+/** Owner, 2 Dec 2026: "Educate Ollie to learn to be smart" — near answers offered, and teaching on the spot. */
+describe("Ollie learns", () => {
+  it("offers 'Did you mean' when nothing fits, but not on one shared word", () => {
+    expect(didYouMean("approve completed job", "supervisor").map((f) => f.id)).toContain("approve-as-completed");
+    expect(didYouMean("Is there a room to store morphine?")).toEqual([]);
+  });
+  it("does not mistake one real word for another ('vault' is not 'fault')", () => {
+    expect(searchHelp("where is the vault key", "technician").map((f) => f.id)).not.toContain("raise-work-order");
+  });
+  it("lets the Facility Manager teach Ollie straight from the Help panel", () => {
+    const panel = read("components/help/help-panel.tsx");
+    expect(panel).toContain("/administration/assistant?teach=");
+    expect(panel).toContain("ollie-did-you-mean");
+    expect(read("components/help/assistant-teaching.tsx")).toContain('id="teach"');
+  });
+});
+
+/** Owner, 2 Dec 2026 20:25: "every test reading must be provided with a range. Hope this will be the last time." */
+describe("F2-18 every reading has its Normal range", () => {
+  it("the database refuses a reading without a range (M51)", () => {
+    const m51 = read("supabase/migrations/20261210120000_reading_ranges_required.sql");
+    expect(m51.match(/RANGE_REQUIRED/g)?.length).toBe(2);
+  });
+  it("no reading in the Facility 2 job checklists is without a range", () => {
+    const rows = read("scripts/rollout/preview-f2-job-checklists-all-20261202.sql").split("\n").filter((line) => line.startsWith(" ('F2"));
+    expect(rows.length).toBeGreaterThan(400);
+    expect(rows.filter((line) => /,'[^',]+',null,null,'Normal/.test(line))).toEqual([]);
   });
 });

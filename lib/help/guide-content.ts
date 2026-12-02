@@ -445,7 +445,7 @@ export const FAQS: readonly Faq[] = [
   { id: "raise-work-order", question: "How do I raise a new Work Order?", answer: "Press + New Work Order at the top. Write a clear title (what and where, e.g. Aircon leaking at Receiving Office 1.08), choose the facility, the Area / room and the equipment if known, the priority, and why the work is needed. Save it as a Draft, then add a Before photo, mark the location star on the drawing and, for contractor work, the quotation(s). Press Submit for approval. Something urgent and unsafe? Use Report Emergency Incident instead.", keywords: ["new work order", "raise", "create", "report a fault", "log a job", "open a job", "new job", "how to raise"] },
   { id: "add-report-after-submit", question: "The work is submitted and I cannot upload the report. How do I add it?", answer: "Evidence is locked once Submit physical completion is pressed (Submitted for Review). Two ways: the Lead Technician presses Withdraw Completion for Correction (Supporting-document correction box, give the reason), uploads the report as PDF under Evidence, then submits physical completion again; or a Supervisor or Facility Manager opens a Supporting-document correction with the reason, the Lead Technician uploads the PDF, and the Supervisor or Facility Manager checks it and presses Verify Documents & Close Correction. A Word file must be saved as PDF first.", keywords: ["cannot upload", "report cannot be submitted", "upload report", "add report", "evidence locked", "submitted for review", "missing document", "test report", "correction", "withdraw completion", "add document after"] },
   { id: "evidence-word-file", question: "Why can't I upload a Word document (report) to the Work Order?", answer: "Evidence takes photos (JPG, PNG, WebP), videos (MP4, WebM), voice notes and PDF files only, so everyone can open them on a phone and they cannot be changed afterwards. Save the Word report as PDF first: in Word press File > Save As (or Export) and choose PDF; on a phone use Share > Print > Save as PDF. Then upload the PDF under Evidence (choose After, or Other supporting document for a report).", keywords: ["word", "docx", "word document", "upload report", "cannot upload", "file type", "pdf", "report upload", "evidence upload", "excel"] },
-  { id: "job-checklist-edit", question: "How do I set up or change a job checklist?", answer: "Open Maintenance, then the planned maintenance task (e.g. PM-2026-000001 Annual service and oil/insulation tests), and go to Job checklist. The Facility Manager or a Supervisor presses Add an item (or Change / Remove): what to check, the section, a reading unit and Normal range if there is a reading, and a short guide from the O&M manual. Every Work Order made for the task then shows the checklist.", keywords: ["set up checklist", "change checklist", "add checklist item", "edit checklist", "job checklist", "normal range"] },
+  { id: "job-checklist-edit", question: "How do I set up or change a job checklist?", answer: "Open Maintenance, then the planned maintenance task (e.g. PM-2026-000001 Annual service and oil/insulation tests), and go to Job checklist. The Facility Manager or a Supervisor presses Add an item (or Change / Remove): what to check, the section, a reading unit and its Normal range if there is a reading (every reading must have a range: a low and/or a high limit, or it cannot be saved), and a short guide from the O&M manual. Every Work Order made for the task then shows the checklist.", keywords: ["set up checklist", "change checklist", "add checklist item", "edit checklist", "job checklist", "normal range"] },
   { id: "mark-location", question: "How do I mark the location on the drawing?", answer: "On the Work Order, go to Drawings & Documents. 1. It opens on the plan of the job's floor (e.g. room 1.13 is on PB-101 Level 1). For another plan, press Mark the location on this plan under that drawing, or choose it under Layout plan (Open Drawing only shows a plan, it does not mark). 2. Press ★ Location star. 3. Tap the exact spot on the drawing (on a phone, zoom in with two fingers first). 4. Press Save markup. The star then shows everyone where the work is. Wrong spot: press Undo before saving, or tap the saved star so it turns blue and press Delete.", keywords: ["mark location", "location star", "open drawing", "cannot mark", "which plan", "mark the location", "drawing", "layout plan", "pin", "star", "where is the work", "markup"] },
   { id: "facility-ready", question: "Is my facility ready?", answer: "Open Readiness (Facility readiness). It checks staff and roles, work mobiles, rooms, drawings, rooms placed on drawings, equipment, planned maintenance tasks, O&M manuals, the Daily round reading ranges, the duty roster, the SLA, the planned maintenance setting and the Designated Approver. Red must be fixed before go-live, amber should be; each has a Fix it link. Ask me and I also list what to fix first.", keywords: ["facility ready", "is my facility ready", "readiness", "go live", "go-live", "what is missing", "set up complete", "ready to start"] },
   { id: "hide-area", question: "How do I hide a room from the Area list?", answer: "Open Readiness, scroll to Rooms, and press Hide area beside the room; give a reason and press Hide. It is no longer offered as Area / room on new Work Orders; nothing is deleted and the change is logged. Show again brings it back. The Facility Manager or Facility Administrator (or the Super-Administrator) can do this.", keywords: ["hide area", "hide room", "remove room", "area list", "room list", "show room", "delete area"] },
@@ -554,11 +554,11 @@ const PAGE_ANSWERS: readonly Faq[] = PAGE_GUIDES.map((guide) => ({
 const STOP = new Set(["the", "a", "an", "i", "my", "is", "to", "of", "in", "on", "it", "do", "how", "can", "what", "and", "for", "this", "be", "not", "t", "explain", "tell", "me", "about", "mean", "means", "please", "does", "you", "are", "why", "where", "when", "who", "which", "page", "work", "order", "orders", "app", "fmworks", "there", "any", "or", "we", "our"]);
 // Owner, 2 Dec 2026 ("Train Ollie to be SMARTER"): Ollie understands the site team's own words. Short forms and
 // other words for the same thing count as one word, word endings are ignored (photos = photo, recorded = record),
-// and a typing slip in a longer word (instalation, chekclist) still finds the answer. No AI is used (D-74).
+// and a typing slip in a longer word (aprove, chekclist) still finds the answer. No AI is used (D-74).
 const MORE_STOP = new Set(["would", "could", "will", "shall", "with", "from", "at", "by", "as", "if", "so", "its", "im", "get", "got", "into",
   "has", "have", "had", "was", "were", "been", "am", "then", "than", "that", "these", "those", "they", "them", "their", "he", "his", "him", "she", "her", "us", "your"]);
 const SAME: Record<string, string> = {
-  picture: "photo", pictures: "photo", pic: "photo", pics: "photo", image: "photo", images: "photo", photograph: "photo", snapshot: "photo", foto: "photo",
+  picture: "photo", pictures: "photo", pic: "photo", pics: "photo", image: "photo", images: "photo", photograph: "photo", snapshot: "photo", foto: "photo", fotos: "photo",
   attach: "upload", attaching: "upload", attached: "upload", load: "upload", loading: "upload",
   tech: "technician", techs: "technician", technican: "technician", technicain: "technician",
   sup: "supervisor", supv: "supervisor", supvr: "supervisor", supervisior: "supervisor",
@@ -587,9 +587,9 @@ function words(text: string): string[] {
     .filter((word) => word.length > 1 && !STOP.has(word) && !MORE_STOP.has(word))
     .map((word) => stem(SAME[word] ?? word));
 }
-/** A typing slip: one letter missing, extra, changed or two letters swapped, in words of five letters or more. */
+/** A typing slip: one letter missing, extra, changed or two letters swapped, in words of six letters or more (so "vault" is not "fault"). */
 function nearlySame(a: string, b: string): boolean {
-  if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1 || a === b) return false;
+  if (Math.min(a.length, b.length) < 5 || Math.max(a.length, b.length) < 6 || Math.abs(a.length - b.length) > 1 || a === b) return false;
   let i = 0;
   while (i < a.length && i < b.length && a[i] === b[i]) i += 1;
   const tail = (x: string, y: string) => x === y;
@@ -632,6 +632,31 @@ export function searchHelp(query: string, role?: UserRole | null, limit = 5, ext
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((entry) => entry.faq);
+}
+
+/**
+ * Owner, 2 Dec 2026 ("Educate Ollie to learn to be smart"): when no answer fits well, the nearest answers are offered
+ * as "Did you mean …?" instead of nothing (same matching, without the half-the-words rule; at least one strong word).
+ */
+export function didYouMean(query: string, role?: UserRole | null, extra: readonly Faq[] = [], limit = 3): Faq[] {
+  const terms = words(query);
+  if (terms.length === 0) return [];
+  return [...extra, ...FAQS].map((faq) => {
+    let score = 0;
+    let matched = 0;
+    const keywordWords = new Set(faq.keywords.flatMap(words));
+    const questionWords = new Set(words(faq.question));
+    for (const term of terms) {
+      const before = score;
+      if (keywordWords.has(term)) score += 3;
+      else if (questionWords.has(term)) score += 2;
+      else if ([...keywordWords, ...questionWords].some((word) => nearlySame(term, word))) score += 2;
+      if (score > before) matched += 1;
+    }
+    if (score > 0 && role && faq.roles?.includes(role)) score += 1;
+    // Two of the question's words must match (one when the question is a single word), so one shared word is not enough.
+    return { faq, score: matched >= Math.min(2, terms.length) ? score : 0 };
+  }).filter((entry) => entry.score >= 3).sort((a, b) => b.score - a.score).slice(0, limit).map((entry) => entry.faq);
 }
 
 export function relatedFaqs(guide: PageGuide | null, role?: UserRole | null): Faq[] {

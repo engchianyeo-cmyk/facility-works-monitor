@@ -12,11 +12,14 @@ const technicianEmail = requiredEnvironment("E2E_TECHNICIAN_EMAIL");
 const technicianPassword = requiredEnvironment("E2E_TECHNICIAN_PASSWORD");
 
 test.describe.serial("Pilot identity, password lifecycle and RBAC", () => {
-  test("synthetic Administrator can log in and provision a password-pending user", async ({ page }) => {
+  test("synthetic Administrator can log in and provision a password-pending user", async ({ page }, testInfo) => {
+    // 2 Dec 2026: creating an account can take longer than 30 s on a busy local machine; a retry then hit
+    // "User email is already registered" because it reused the same email. Allow more time, and a fresh email per try.
+    test.setTimeout(90_000);
     await login(page, adminEmail, adminPassword, "/administration/users");
     await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
 
-    const unique = process.env.E2E_SYNTHETIC_RUN_ID!.slice(0, 8);
+    const unique = `${process.env.E2E_SYNTHETIC_RUN_ID!.slice(0, 8)}${testInfo.retry ? `r${testInfo.retry}` : ""}`;
     const email = `pilot.provisioned.${unique}@example.test`;
     const provisioning = page.locator("form").filter({ has: page.getByRole("button", { name: "Create user" }) });
     const departmentSelect = provisioning.getByLabel("Department");
@@ -33,7 +36,7 @@ test.describe.serial("Pilot identity, password lifecycle and RBAC", () => {
     await provisioning.locator("label").filter({ hasText: /^Role/ }).locator("select").selectOption("reviewer");
     await provisioning.getByLabel("Temporary password").fill("Pilot-Provisioned-2026!");
     await provisioning.getByRole("button", { name: "Create user" }).click();
-    await expect(page.getByRole("status")).toContainText(/created|provisioned/i, { timeout: 20_000 });
+    await expect(page.getByRole("status")).toContainText(/created|provisioned/i, { timeout: 45_000 });
     await page.getByLabel("Search users by name or email").fill(email);
     await expect(page.getByText(email)).toBeVisible({ timeout: 20_000 });
     await logout(page);

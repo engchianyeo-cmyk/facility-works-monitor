@@ -10,10 +10,12 @@ const ROLE: Record<string, string> = { administrator: "Super-Administrator", fac
 const when = (value: string) => new Intl.DateTimeFormat("en-SG", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Singapore" }).format(new Date(value));
 
 /** M33: the team reads what people asked and teaches the assistant better answers. */
-export default function AssistantTeaching({ questions, answers, name }: { questions: AskedQuestion[]; answers: TeamAnswerRow[]; name: string }) {
+export default function AssistantTeaching({ questions, answers, name, teach = "" }: { questions: AskedQuestion[]; answers: TeamAnswerRow[]; name: string; teach?: string }) {
   const router = useRouter();
   const [filter, setFilter] = useState<"needs" | "all">("needs");
-  const [form, setForm] = useState<{ id: string | null; question: string; answer: string; keywords: string; source: string | null; active: boolean } | null>(null);
+  // Owner, 2 Dec 2026: "Teach Ollie the answer now" from the Help panel opens the form with the question filled in.
+  const [form, setForm] = useState<{ id: string | null; question: string; answer: string; keywords: string; source: string | null; active: boolean } | null>(
+    teach.trim().length >= 5 ? { id: null, question: teach.trim(), answer: "", keywords: "", source: questions.find((item) => item.question.trim() === teach.trim())?.id ?? null, active: true } : null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +59,7 @@ export default function AssistantTeaching({ questions, answers, name }: { questi
       </section>
 
       {form && (
-        <section className="rounded-xl border-2 border-violet-400 bg-violet-50 p-5">
+        <section id="teach" className="scroll-mt-24 rounded-xl border-2 border-violet-400 bg-violet-50 p-5">
           <h2 className="text-lg font-bold text-slate-900">{form.id ? "Edit the answer" : `Teach ${name} an answer`}</h2>
           <div className="mt-3 grid gap-3">
             <label className="text-sm font-semibold">Question, as people would ask it<input value={form.question} maxLength={300} onChange={(event) => setForm({ ...form, question: event.target.value })} className={input} /></label>

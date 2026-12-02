@@ -27,8 +27,9 @@ select pg_temp.act(pg_temp.u(6));
 select public.save_daily_round_check(null,pg_temp.u(102),'Cold room 1','RU-CR1-A/B',10,true) as c1 \gset
 select pg_temp.assert_true(((:'c1')::jsonb->>'ok')::boolean,'the Approver adds a check');
 select set_config('m36.c1',(:'c1')::jsonb->>'id',true);
-select public.save_daily_round_item(null,current_setting('m36.c1')::uuid,'Room temperature on the EMS','°C',10,true) as i1 \gset
+select public.save_daily_round_item(null,current_setting('m36.c1')::uuid,'Room temperature on the EMS','°C',10,true,2,8,null) as i1 \gset
 select public.save_daily_round_item(null,current_setting('m36.c1')::uuid,'Units running, alarms clear',null,20,true) as i2 \gset
+select pg_temp.assert_true((public.save_daily_round_item(null,current_setting('m36.c1')::uuid,'Supply temperature','°C',30,true)->>'code')='RANGE_REQUIRED','M51: a reading without a Normal range is refused');
 select set_config('m36.i1',(:'i1')::jsonb->>'id',true), set_config('m36.i2',(:'i2')::jsonb->>'id',true);
 select pg_temp.assert_true((public.set_daily_round_settings(pg_temp.u(102),true,pg_temp.u(5),null,'07:00','10:00','Start')->>'code')='INVALID_REFERENCE','a Technician of another facility is refused');
 select pg_temp.assert_true((public.set_daily_round_settings(pg_temp.u(102),true,pg_temp.u(3),pg_temp.u(4),'10:00','07:00','Start')->>'code')='VALIDATION_ERROR','due must be after ready');

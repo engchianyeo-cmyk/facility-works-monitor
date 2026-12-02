@@ -9,7 +9,7 @@ import { facilityDrawingSrc } from "@/lib/facility-drawings";
 import WorkOrderTour from "@/components/help/work-order-tour";
 import { asksForGuidance, workOrderTour } from "@/lib/help/work-order-tour";
 import type { UserRole } from "@/lib/auth";
-import { guideForPath, relatedFaqs, searchHelp, stageAdvice, stepsFor, teamFaqs, type Faq, type TeamAnswer } from "@/lib/help/guide-content";
+import { didYouMean, guideForPath, relatedFaqs, searchHelp, stageAdvice, stepsFor, teamFaqs, type Faq, type TeamAnswer } from "@/lib/help/guide-content";
 import { subscribeHelpContext, type HelpWorkOrderContext } from "@/components/help/help-context";
 import { AssistantAvatar } from "@/components/help/mascot";
 import { canSpeak, playTune, readPrefs, shouldRemind, speak, stopSpeaking, writePrefs, type OlliePrefs } from "@/lib/help/ollie-voice";
@@ -218,6 +218,8 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
   const stage = workOrder ? stageAdvice(workOrder.status, role, workOrder.inHouse) : null;
   const teamList = useMemo(() => teamFaqs(team), [team]);
   const results = useMemo(() => searchHelp(query, role, 5, teamList), [query, role, teamList]);
+  const nearest = useMemo(() => (results.length ? [] : didYouMean(query, role, teamList)), [results, query, role, teamList]);
+  const canTeach = role === "administrator" || role === "facility_administrator" || role === "facility_manager";
   const suggestions = relatedFaqs(guide, role);
   const answers: Faq[] = query.trim() ? results : suggestions;
 
@@ -346,7 +348,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                     <span>Did this help?</span>
                     <button type="button" onClick={() => void rate(true)} className="rounded border border-emerald-300 px-2 py-0.5 font-semibold text-emerald-800">Yes</button>
                     <button type="button" onClick={() => void rate(false)} className="rounded border border-red-300 px-2 py-0.5 font-semibold text-red-800">No</button>
-                  </> : <span>{rated ? "Thank you." : `Thank you — the team will see this question and can teach ${name} a better answer.`}</span>}
+                  </> : <span>{rated ? "Thank you." : `Thank you — the team will see this question and can teach ${name} a better answer.`}{!rated && canTeach && <> <a href={`/administration/assistant?teach=${encodeURIComponent(query.trim())}#teach`} className="font-semibold text-violet-700 underline">Teach {name} now</a></>}</span>}
                 </div>
               )}
               {aiError && <p role="alert" className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2 text-red-800">{aiError}</p>}
@@ -459,7 +461,13 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                 </div>
               )}
               {asked && query.trim() && answers.length === 0 && !aiEnabled && !peopleFound && !slaFound && !roundFound && !readyFound && !pageGuidance && !guidance && !(places && (places.places.length > 0 || places.areas.length > 0)) && (
-                <p className="mt-2 rounded-lg bg-slate-50 p-2 text-slate-700">{name} has no prepared answer for that yet. Try a shorter question with key words (for example &quot;incident&quot;, &quot;quotation&quot;, &quot;approve&quot;), or ask your Facility Manager. Your question is passed on so the team can teach {name} the answer.</p>
+                <div className="mt-2 rounded-lg bg-slate-50 p-2 text-slate-700" data-testid="ollie-no-answer">
+                  <p>{name} has no prepared answer for that yet. Your question is passed on so the team can teach {name} the answer.</p>
+                  {/* Owner, 2 Dec 2026: "Educate Ollie to learn to be smart" — the nearest answers, and teaching on the spot. */}
+                  {nearest.length > 0 && <div className="mt-2" data-testid="ollie-did-you-mean"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Did you mean</p>
+                    <ul className="mt-1 space-y-1">{nearest.map((faq) => <li key={faq.id}><button type="button" onClick={() => setQuery(faq.question)} className="text-left font-semibold text-blue-700 underline">{faq.question}</button></li>)}</ul></div>}
+                  {canTeach && <a href={`/administration/assistant?teach=${encodeURIComponent(query.trim())}#teach`} className="mt-2 inline-block font-semibold text-violet-700 underline" data-testid="ollie-teach-now">Teach {name} the answer now</a>}
+                </div>
               )}
               {asked && guidance && stage && workOrder && (
                 <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50 p-3">

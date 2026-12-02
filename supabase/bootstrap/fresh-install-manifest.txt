@@ -114,3 +114,4 @@ supabase/migrations/20261206120000_staff_labels.sql
 supabase/migrations/20261207120000_technician_does_the_work.sql
 supabase/migrations/20261208120000_checking_partner.sql
 supabase/migrations/20261209120000_pm_job_titles.sql
+supabase/migrations/20261210120000_reading_ranges_required.sql
