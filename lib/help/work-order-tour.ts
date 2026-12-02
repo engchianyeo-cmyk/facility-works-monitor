@@ -17,6 +17,9 @@ const T = {
   tech2: { id: "technician-2" },
   cost: { id: "cost-summary-heading" },
   checklist: { id: "job-checklist" },
+  verification: { id: "verification-readiness", text: "Verification readiness" },
+  endorsement: { id: "technician-endorsement" },
+  who: { id: "primary-assignment", text: "Who does the work" },
   markup: { id: "drawing-markup-heading", text: "Drawings & Documents" },
 } as const;
 
@@ -58,6 +61,40 @@ function technicianSteps(status: string, inHouse: boolean): TourStep[] {
   }
 }
 
+/**
+ * Owner, 2 Dec 2026 ("Why no guidance for supervisor for approving the work order ... by Ollie"): the Supervisor,
+ * Facility Manager, Approver and Super-Administrator are taken through their own part at each stage.
+ */
+function approverSteps(status: string, inHouse: boolean): TourStep[] {
+  switch (status) {
+    case "draft": return [
+      { target: T.nextSteps, title: "2 · The Technician prepares it", text: "The Lead Technician fills in what is missing and submits it for approval. You may name the Checking Technician now." },
+    ];
+    case "submitted": return [
+      { target: T.drawings, title: "2 · Check the location", text: "Check the location star on the drawing and the Before photo." },
+      { target: T.actions, title: "3 · Approve or return", text: inHouse
+        ? "Read the description and why the work is needed. Then Approve or Return to Draft with a reason. You cannot approve a job you raised or are the Lead Technician of."
+        : "Read the description and the quotation(s) (over S$1,000 needs 3). Then Approve or Return to Draft with a reason (the button reads Approve Work and Quotation; within your limit). You cannot approve a job you raised." },
+    ];
+    case "approved": return [
+      { target: T.who, title: "2 · Who does the work", text: "Assign the Technician (the one on duty now is recommended), or choose the contractor. He is told at once." },
+    ];
+    case "assigned": case "in_progress": return [
+      { target: T.who, title: "2 · Lead and Checking Technician", text: "Check the Lead Technician and the Checking Technician are named. Nothing else for you until the work is submitted, unless the final cost goes above the approved amount." },
+    ];
+    case "completed": return [
+      { target: T.endorsement, title: "2 · Checking Technician endorses first", text: "The named Checking Technician checks the work and final cost and endorses it. Until then you cannot approve it; the box shows who it is." },
+      { target: T.verification, title: "3 · Verification readiness", text: "This box lists anything still missing (endorsement, After photos, job checklist, final cost). When it says Ready for verification, the review buttons appear." },
+      { target: T.evidence, title: "4 · Check the evidence", text: "Look at the After photos, the job checklist results and the test report. Compare the work done with what was asked." },
+      { target: T.actions, title: "5 · Approve as Completed", text: "Press Approve as Completed, tick the checks, add a note and confirm. Not right? Press Reject & Reopen with the reason; the Technician is told. You cannot approve work you raised or did yourself." },
+    ];
+    case "reviewed": return [
+      { target: T.cost, title: "2 · After approval", text: inHouse ? "In-house work: nothing more to pay; the job closes." : "The contractor invoice and payment follow. If no payment is due, approve No Payment Required when proposed." },
+    ];
+    default: return otherSteps(status);
+  }
+}
+
 function otherSteps(status: string): TourStep[] {
   return [
     { target: T.actions, title: "2 · What can be done now", text: status === "submitted" ? "Approvers check the description, location, photo and quotation here, then Approve or Return to Draft with a reason." : "The buttons here are the actions your role can take at this stage. If one you expect is missing, the readiness boxes say what is still needed." },
@@ -66,7 +103,9 @@ function otherSteps(status: string): TourStep[] {
 }
 
 export function workOrderTour(status: string, role: UserRole | null | undefined, inHouse: boolean, checklist = false): TourStep[] {
-  let middle = role === "technician" ? technicianSteps(status, inHouse) : otherSteps(status);
+  let middle = role === "technician" ? technicianSteps(status, inHouse)
+    : role && ["supervisor", "facility_manager", "approver", "administrator"].includes(role) ? approverSteps(status, inHouse)
+    : otherSteps(status);
   if (checklist && ["assigned", "in_progress"].includes(status)) {
     // The checklist comes just before recording the work (or as the last step when the job is not started yet).
     const at = middle.findIndex((step) => /Record what you did/.test(step.title));

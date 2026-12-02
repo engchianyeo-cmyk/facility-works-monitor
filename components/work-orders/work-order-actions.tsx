@@ -66,6 +66,14 @@ type Props = {
   currentRework?: CompletionSnapshot | null;
 };
 
+/** UAT 1 Dec 2026 (owner: "where to look for the Job checklist"): each missing item links to its place on the page. */
+function missingHref(item: string): string | null {
+  if (item.startsWith("Job checklist")) return "#job-checklist";
+  if (/After photo/.test(item)) return "#work-order-evidence";
+  if (/Final Cost|revised quotation/.test(item)) return "#final-cost-heading";
+  return null;
+}
+
 function dueLabel(dueDate: string | null, overdue: boolean) {
   if (!dueDate) return "Due date not recorded";
   const parsed = new Date(`${dueDate}T00:00:00Z`);
@@ -116,8 +124,11 @@ export default function WorkOrderActions(props: Props) {
   }, [props.status, refreshingFrom]);
 
   const actions = useMemo(
-    () => authorizedExecutionActions(props.status, props.allowedActions),
-    [props.allowedActions, props.status],
+    // UAT 2 Dec 2026 (owner: "Why the work order starts with Approve work and quotation?"): in-house and planned
+    // maintenance jobs have no quotation, so the button says so.
+    () => authorizedExecutionActions(props.status, props.allowedActions)
+      .map((item) => item.action === "approve" && props.inHouseWork ? { ...item, label: "Approve Work (in-house, no quotation)" } : item),
+    [props.allowedActions, props.status, props.inHouseWork],
   );
   const decisionActions = actions.filter(({ action }) => action === "review" || action === "return_for_rework");
   const returnAction = actions.find(({ action }) => action === "return") ?? null;
@@ -337,7 +348,7 @@ export default function WorkOrderActions(props: Props) {
         )}
 
         {props.status === "completed" && props.verificationReadiness && (
-          <section className={`rounded-xl border-2 p-4 ${props.verificationReadiness.verification_ready ? "border-emerald-200 bg-emerald-50" : "border-amber-300 bg-amber-50"}`}>
+          <section id="verification-readiness" className={`scroll-mt-24 rounded-xl border-2 p-4 ${props.verificationReadiness.verification_ready ? "border-emerald-200 bg-emerald-50" : "border-amber-300 bg-amber-50"}`}>
             <p className="text-xs font-black uppercase tracking-wide">Verification readiness</p>
             <h3 className="mt-1 font-black">{props.verificationReadiness.legacy_completion_record ? "Legacy completion record — authoritative completion submission missing" : props.verificationReadiness.verification_ready ? "Ready for verification" : "Verification blocked"}</h3>
             {props.verificationReadiness.self_verification_reason_required && <p className="mt-2 text-sm font-bold">Administrator self-verification requires an audited override reason.</p>}
@@ -404,7 +415,7 @@ export default function WorkOrderActions(props: Props) {
         {["assigned", "in_progress"].includes(props.status) && props.assignedToViewer && props.completionMissing.length > 0 && !props.formalCompletionAuthority && (
           <section aria-labelledby="submit-missing-title" className="rounded-xl border-2 border-red-500 bg-red-50 p-4 text-red-900">
             <p id="submit-missing-title" className="font-black">Action needed before Submit Physical Completion appears here</p>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{props.completionMissing.map((item) => <li key={item}>{item}</li>)}</ul>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{props.completionMissing.map((item) => { const href = missingHref(item); return <li key={item}>{href ? <a href={href} className="font-semibold underline">{item} Go there ↓</a> : item}</li>; })}</ul>
             <p className="mt-2 text-xs">The steps panel at the top of the page links to each place.</p>
           </section>
         )}
@@ -540,7 +551,7 @@ export default function WorkOrderActions(props: Props) {
 
         {interaction === "approve" && (
           <form onSubmit={submitApproval} aria-describedby="approval-help execution-error" className="space-y-4 rounded-xl border border-blue-200 bg-slate-50 p-4">
-            <div><h3 className="font-black">Approve work and quotation</h3><p id="approval-help" className="mt-1 text-sm text-slate-600">This approves the Work Order and its recommended quotation so the contractor may proceed. Your monetary approval limit applies to the quotation amount. You cannot approve a Work Order you raised or are assigned to; an Administrator doing so must state a reason.</p></div>
+            <div><h3 className="font-black">{props.inHouseWork ? "Approve the work (in-house)" : "Approve work and quotation"}</h3><p id="approval-help" className="mt-1 text-sm text-slate-600">{props.inHouseWork ? "This approves the job for the in-house team; there is no quotation. The Lead Technician is told to do it." : "This approves the Work Order and its recommended quotation so the contractor may proceed. Your monetary approval limit applies to the quotation amount."} You cannot approve a Work Order you raised or are assigned to; an Administrator doing so must state a reason.</p></div>
             <label className="block text-sm font-bold">Approval note (reason required for Administrator self-approval)
               <textarea rows={3} maxLength={1000} required={props.approvalReasonRequired} minLength={props.approvalReasonRequired ? 3 : undefined} value={approvalReason} onChange={(event) => setApprovalReason(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200" />
             </label>

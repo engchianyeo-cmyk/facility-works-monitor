@@ -10,6 +10,7 @@ import {
   WorkOrderDrawing,
 } from "@/lib/work-order-drawings";
 import { unoptimizedDrawing } from "@/lib/facility-drawings";
+import { drawingForPlace } from "@/lib/help/places";
 
 type FacilityArea = {
   area_code: string;
@@ -19,6 +20,8 @@ type FacilityArea = {
   map_x: number | string | null;
   map_y: number | string | null;
 };
+
+type SavedMarkup = { source_reference?: string | null; annotation_type?: string; x_percent?: number | string | null; y_percent?: number | string | null; geometry?: { points?: Array<{ x: number; y: number }> } | null };
 
 type LocationContext = {
   site: string | null;
@@ -78,19 +81,43 @@ export default function WorkOrderDrawings({ canMutateMarkup = false, drawings = 
   // D-08: the location must be marked on a layout plan; when no facility area is configured,
   // the user chooses the plan. Default to the plan that already carries this Work Order's markup.
   const [chosenCode, setChosenCode] = useState<string | null>(null);
+  const [savedStar, setSavedStar] = useState<{ code: string; x: number; y: number } | null>(null);
   useEffect(() => {
     if (!workOrderId) return;
     let active = true;
     fetch(`/api/work-orders/${encodeURIComponent(workOrderId)}/release-1`, { cache: "no-store" })
       .then((response) => response.ok ? response.json() : null)
-      .then((body: { data?: { markups?: Array<{ source_reference?: string }> } } | null) => {
-        const code = body?.data?.markups?.[0]?.source_reference;
+      .then((body: { data?: { markups?: SavedMarkup[] } } | null) => {
+        const markups = body?.data?.markups ?? [];
+        const star = markups.find((m) => m.annotation_type === "marker" && m.source_reference);
+        const code = star?.source_reference ?? markups[0]?.source_reference;
         if (active && code) setChosenCode((current) => current ?? code);
+        // UAT 2 Dec 2026 (owner: "Why the layout did not indicate the location of work order"): the saved ★ is shown on the layout too.
+        if (active && star?.source_reference) {
+          const point = star.geometry?.points?.[0];
+          const x = calibratedCoordinate(point?.x ?? star.x_percent);
+          const y = calibratedCoordinate(point?.y ?? star.y_percent);
+          if (x !== null && y !== null) setSavedStar({ code: star.source_reference, x, y });
+        }
       })
       .catch(() => undefined);
     return () => { active = false; };
   }, [workOrderId]);
-  const markupDrawing = drawings.find((drawing) => drawing.code === chosenCode) ?? locationDrawing ?? drawings[0] ?? null;
+  // UAT 1 Dec 2026 (owner): open on the floor plan of the Work Order's room (e.g. 1.13 -> PB-101 Level 1), not the site plan.
+  const floorDrawing = useMemo(() => {
+    const area = locationContext?.facility_area;
+    const found = drawingForPlace(
+      { reference: area?.drawing_reference, level: area?.level, code: area?.area_code, text: locationContext?.location ?? area?.name ?? null },
+      drawings.map((drawing) => ({ id: drawing.code, code: drawing.code, title: drawing.title, revision: drawing.revision })),
+    );
+    return found ? drawings.find((drawing) => drawing.code === found.code) ?? null : null;
+  }, [locationContext, drawings]);
+  const markupDrawing = drawings.find((drawing) => drawing.code === chosenCode) ?? locationDrawing ?? floorDrawing ?? drawings[0] ?? null;
+  // UAT 1 Dec 2026 (owner): "Open Drawing" only shows a plan; "Mark the location on this plan" puts it in the editor above.
+  const markOn = useCallback((code: string) => {
+    setChosenCode(code);
+    requestAnimationFrame(() => document.getElementById("markup-layout-plan-box")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, []);
   const mapX = calibratedCoordinate(locationContext?.facility_area?.map_x);
   const mapY = calibratedCoordinate(locationContext?.facility_area?.map_y);
   const marker = locationDrawing && mapX !== null && mapY !== null && locationContext?.facility_area
@@ -102,6 +129,10 @@ export default function WorkOrderDrawings({ canMutateMarkup = false, drawings = 
           : `${locationContext.facility_area.area_code} · ${locationContext.facility_area.name}`,
       }
     : undefined;
+
+  const starDrawing = savedStar ? drawings.find((drawing) => drawing.code === savedStar.code) ?? null : null;
+  const starMarker = savedStar ? { x: savedStar.x, y: savedStar.y, label: `Work Order location (★ marked on ${savedStar.code})` } : undefined;
+  const markerFor = (code: string) => (savedStar?.code === code ? starMarker : code === locationDrawing?.code ? marker : undefined);
 
   const closeDrawing = useCallback(() => {
     setSelectedDrawing(null);
@@ -146,7 +177,7 @@ export default function WorkOrderDrawings({ canMutateMarkup = false, drawings = 
                 <div><dt className="text-slate-500">Area / Room</dt><dd className="font-semibold text-slate-900">{locationContext.facility_area?.name ?? locationContext.location ?? "—"}</dd></div>
                 <div><dt className="text-slate-500">Level / Area Code</dt><dd className="font-semibold text-slate-900">{[locationContext.facility_area?.level, locationContext.facility_area?.area_code].filter(Boolean).join(" · ") || "—"}</dd></div>
                 <div><dt className="text-slate-500">Asset</dt><dd className="font-semibold text-slate-900">{locationContext.asset ? `${locationContext.asset.asset_tag} · ${locationContext.asset.name}` : "—"}</dd></div>
-                <div><dt className="text-slate-500">Drawing Reference</dt><dd className="font-semibold text-slate-900">{locationDrawing?.code ?? locationContext.facility_area?.drawing_reference ?? "—"}</dd></div>
+                <div><dt className="text-slate-500">Drawing Reference</dt><dd className="font-semibold text-slate-900">{locationDrawing?.code ?? starDrawing?.code ?? locationContext.facility_area?.drawing_reference ?? "—"}</dd></div>
               </dl>
             </div>
             {locationDrawing && (
@@ -159,9 +190,15 @@ export default function WorkOrderDrawings({ canMutateMarkup = false, drawings = 
               </button>
             )}
           </div>
-          {!marker && (
+          {savedStar && starDrawing && (
+            <p className="mt-3 text-sm font-semibold text-blue-900" data-testid="saved-star-note">
+              ★ The location is marked on {starDrawing.code} · {starDrawing.title}.{" "}
+              <button type="button" onClick={(event) => openDrawing(starDrawing, event.currentTarget)} className="font-bold text-blue-700 underline">Show it on the layout</button>
+            </p>
+          )}
+          {!marker && !savedStar && (
             <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-              Precise asset position has not yet been configured on this drawing. This is a Facility Configuration gap; an authorised Facility Engineer or Administrator must place and save the marker before it can be displayed.
+              The location is not marked yet: the Lead Technician marks it below (choose the Layout plan, press ★ Location star, tap the spot, press Save markup). Precise asset position has not yet been configured on this drawing. This is a Facility Configuration gap; an authorised Facility Engineer or Administrator can also place the room on the drawing.
             </p>
           )}
           {marker && (
@@ -174,8 +211,8 @@ export default function WorkOrderDrawings({ canMutateMarkup = false, drawings = 
 
       {workOrderId && markupDrawing && contextState === "ready" && (
         <div className="mt-4">
-          <div className="rounded-lg border border-blue-200 bg-white p-3 text-sm">
-            <label className="font-bold text-slate-900" htmlFor="markup-layout-plan">Layout plan</label>
+          <div className="scroll-mt-24 rounded-lg border border-blue-200 bg-white p-3 text-sm" id="markup-layout-plan-box">
+            <label className="font-bold text-slate-900" htmlFor="markup-layout-plan">Layout plan (choose the floor where the work is)</label>
             <select id="markup-layout-plan" className="ml-3 rounded border border-slate-300 px-2 py-1" value={markupDrawing.code} onChange={(event) => setChosenCode(event.target.value)}>
               {drawings.map((drawing) => <option key={drawing.code} value={drawing.code}>{drawing.code} · {drawing.title}</option>)}
             </select>
@@ -204,7 +241,7 @@ export default function WorkOrderDrawings({ canMutateMarkup = false, drawings = 
 
       <ul className="mt-4 grid gap-4 sm:grid-cols-2">
         {drawings.map((drawing) => {
-          const isLocationDrawing = locationDrawing?.code === drawing.code;
+          const isLocationDrawing = locationDrawing?.code === drawing.code || savedStar?.code === drawing.code;
           return (
             <li
               key={drawing.code}
@@ -221,7 +258,7 @@ export default function WorkOrderDrawings({ canMutateMarkup = false, drawings = 
                 />
                 {isLocationDrawing && (
                   <span className="absolute left-3 top-3 rounded-full bg-blue-700 px-2.5 py-1 text-[11px] font-bold text-white shadow">
-                    Work Order location
+                    {savedStar?.code === drawing.code ? "★ Work Order location" : "Work Order location"}
                   </span>
                 )}
               </div>
@@ -240,6 +277,15 @@ export default function WorkOrderDrawings({ canMutateMarkup = false, drawings = 
                 >
                   {isLocationDrawing ? "View on Layout" : "Open Drawing"}
                 </button>
+                {workOrderId && canMutateMarkup && contextState === "ready" && (
+                  <button
+                    type="button"
+                    onClick={() => markOn(drawing.code)}
+                    className={`ml-2 mt-3 rounded-lg px-3 py-2 text-sm font-semibold ${markupDrawing?.code === drawing.code ? "border border-emerald-300 bg-emerald-50 text-emerald-800" : "bg-blue-700 text-white hover:bg-blue-800"}`}
+                  >
+                    {markupDrawing?.code === drawing.code ? "✓ Marking on this plan" : "Mark the location on this plan"}
+                  </button>
+                )}
               </div>
             </li>
           );
@@ -260,7 +306,7 @@ export default function WorkOrderDrawings({ canMutateMarkup = false, drawings = 
             sourceWidth: selectedDrawing.width,
             sourceHeight: selectedDrawing.height,
           }}
-          marker={selectedDrawing.code === locationDrawing?.code ? marker : undefined}
+          marker={markerFor(selectedDrawing.code)}
           open
           onClose={closeDrawing}
         />

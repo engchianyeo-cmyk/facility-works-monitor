@@ -12,7 +12,12 @@ type Props = {
   nextAction: string | null;
   nextActionHref?: string;
   /** D-12: who may change this Work Order, named so every viewer can see it. */
-  responsibility?: { technician: string | null; viewer: string; viewerRole: string; viewerResponsible: boolean; draftToFinish: boolean; waitingFor?: string | null };
+  responsibility?: {
+    technician: string | null; viewer: string; viewerRole: string; viewerResponsible: boolean; draftToFinish: boolean; waitingFor?: string | null;
+    /** Owner, 2 Dec 2026: the Checking Technician, whether the Lead Technician is on this shift, and who is on duty now. */
+    checker?: string | null; workSubmitted?: boolean; leadOnDuty?: boolean | null;
+    onDuty?: { shift: string; technicians: string[]; supervisor: string | null } | null;
+  };
 };
 
 const EXCEPTION_STYLES: Record<string, string> = {
@@ -118,12 +123,20 @@ export default function WorkOrderDecisionHeader({
             {!nextAction && responsibility?.viewerResponsible && responsibility.waitingFor && (
               <div className="mt-2 rounded-lg border border-blue-300 bg-white p-3 text-sm" data-testid="assigned-waiting">
                 <p className="font-bold">You are the assigned Technician — nothing to press yet.</p>
-                <p className="mt-1 text-slate-700">Your next button (for example <span className="font-semibold">Start the work</span>) appears here as soon as this step is done. Meanwhile, read the scope, get the tools, parts and access ready, and check the drawings for the location.</p>
+                {responsibility.workSubmitted
+                  ? <p className="mt-1 text-slate-700">Your work is submitted. Nothing more to do unless it is returned to you; you will be told.</p>
+                  : <p className="mt-1 text-slate-700">Your next button (for example <span className="font-semibold">Start the work</span>) appears here as soon as this step is done. Meanwhile, read the scope, get the tools, parts and access ready, and check the drawings for the location.</p>}
               </div>
             )}
             {responsibility && (
               <div className="mt-2 rounded-lg border border-blue-200 bg-white p-3 text-sm" data-testid="work-order-responsibility">
-                <p><span className="font-bold">Assigned Technician:</span> {responsibility.technician ?? "Not yet assigned"}</p>
+                <p><span className="font-bold">Lead Technician (does the work):</span> {responsibility.technician ?? "Not yet assigned"}
+                  {responsibility.technician && responsibility.leadOnDuty === true && <span className="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-900">on duty now</span>}
+                  {responsibility.technician && responsibility.leadOnDuty === false && <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">not on this shift (specially appointed)</span>}</p>
+                <p className="mt-1"><span className="font-bold">Checking Technician (checks and endorses):</span> {responsibility.checker ?? "Not named yet"}</p>
+                {responsibility.onDuty && (
+                  <p className="mt-1" data-testid="on-duty-now"><span className="font-bold">On duty now ({responsibility.onDuty.shift} shift):</span> {responsibility.onDuty.technicians.length ? responsibility.onDuty.technicians.join(" and ") : "no Technician rostered"}{responsibility.onDuty.supervisor ? `; Supervisor ${responsibility.onDuty.supervisor}` : ""}</p>
+                )}
                 <p className="mt-1 text-slate-700">Only the assigned Technician (or the superior who created it, while a Draft) can change the details, evidence, quotation and work record.</p>
                 {!responsibility.viewerResponsible && <p className="mt-1 text-slate-700">You are signed in as {responsibility.viewer} ({responsibility.viewerRole}).</p>}
               </div>

@@ -152,3 +152,53 @@ Severity scale: **Critical** permits material unauthorized access/loss or invali
 - **Evidence:** Build output from 24 September 2026.
 - **Proposed fix:** Keep separate mandatory CI jobs and prevent release evidence from labeling build as covering type/lint.
 - **Verification:** CI fails independently on injected type and lint violations even when Next compilation would otherwise succeed.
+
+# Facility 2 UAT (Release 3) — 1–2 December 2026
+
+Owner, 2 Dec 2026: "These misadventures continued to happen again when we had a good round of rectification work done
+for Facility One. I would like to confirm that these mistakes are captured and made good in the future before the app
+becomes live." Each defect has a guard that runs in `npm run release:verify`; if a guard fails, the same mistake is coming
+back. Guards: `tests/facility2-uat-regressions.test.ts` (app and Ollie), `tests/sql/technician_does_the_work.test.sql` (M48),
+`tests/sql/checking_partner.test.sql` (M49), `tests/sql/job_checklists.test.sql` (M44).
+
+| # | What went wrong | Why | Fix | Guard | Status |
+|---|---|---|---|---|---|
+| F2-01 | The Facility Manager became a job's Lead Technician by pressing Accept; the Duty Technician could not add photos, the checklist or the location | Since 21 Oct (f9bef5e) managers could do field work; Facility One jobs were raised by Technicians so it never showed, but Facility 2 planned jobs arrive unassigned. A SQL test even required managers to do field work | M44 hides Accept from managers on unassigned jobs; M48 lets a Technician of the facility take over a job held by a non-Technician | SQL M48; regression F2-01/02 | Live (M48, 0218327) |
+| F2-02 | "Take over this job" did not appear for the Technician | The page read the holder's role from other people's profiles, which a Technician may not read | Role read from the facility's staff list | Regression F2-01/02 | Live (M48b, 234ce3c) |
+| F2-03 | Planned maintenance jobs arrived with no Technician | Only a task's named Technician was used | M48: else the Technician rostered for the due date | SQL M48 | Live (M48) |
+| F2-04 | The transformer checklist was for oil-filled units; TX-01/02 are cast resin | Checklist written without checking the equipment register | Cast-resin checklist (27 items) replaces it | Data script; go-live check G-4 | Script ready, **not yet run on Preview** |
+| F2-05 | Checklist items had no Normal range | Ranges left to the O&M manual | Every item has a range or "Normal: …" | Data script | Script ready, not yet run |
+| F2-06 | Readings typed but not saved; nobody knew OK / Not OK is the save; "19 items not yet recorded" could not be found | No explicit save cue; red box had no links | "Not saved yet", "Not yet recorded" tags, "Go to the next item", links from the red box | Regression F2-06 | In the M49 commit |
+| F2-07 | The location could not be marked on PB-101: the marking area opened on the Site Plan; "Open Drawing" only views | First drawing used by default; plan chooser above the buttons was missed | Opens on the job's floor plan; "Mark the location on this plan" on each card | Regression F2-07/08 | In the M49 commit |
+| F2-08 | The layout did not show the work location | Only the Facility Administrator's room pin is drawn there; Facility 2 rooms have no pins | The saved ★ is shown on the layout and its card | Regression F2-07/08; go-live G-5 (place room pins) | In the M49 commit |
+| F2-09 | Ollie could not answer the team's questions (which drawing, checklist, take over, saving, upload, approving, Checking Technician) | Ollie's answers were not updated with each change, and he matched exact words only | New answers; walk-through for approvers; synonyms, word endings and typing slips understood | Regression F2-09/12 and "Ollie understands the team's own words" | In the M49 commit |
+| F2-10 | Nobody knew who the Checking Technician was, also after a handover | Named by hand only, often not at all | M49: the Lead Technician's roster partner is named automatically and both are told | SQL M49; regression F2-03/10 | In the M49 commit (migration) |
+| F2-11 | The page said "Start the work" after the work was submitted; "any other Technician" instead of a name | Generic waiting text | Text follows the stage; names shown | Regression F2-03/10 | In the M49 commit |
+| F2-12 | No guidance for the Supervisor on approving | Walk-through had generic steps for managers | Approver steps for each stage | Regression F2-09/12 | In the M49 commit |
+| F2-13 | The switch room report could not be uploaded | It was a Word file (PDF only), and the job was then held by the FM; later Evidence is locked after submission without saying why | "Save it as PDF first"; locked Evidence explains withdraw / correction | Regression F2-13 | In the M49 commit |
+| F2-14 | Testers saw an old version (no Ollie, sample layout, Staffing menu) | The project's Production address shows main, not the UAT branch | Use the branch link and check the footer Build | Go-live G-1 | Process |
+| F2-15 | Ollie read aloud with no way to stop | No stop control | Red Stop button | Existing tests | Live (M43) |
+| F2-16 | The Facility Manager saw Facility One's Technicians | Team list not limited to the viewer's facilities | Scoped to own facilities | Existing tests | Live (M47) |
+
+## Why it happened again, and the rule from now on
+
+1. **Facility 2 used paths Facility One never did** (planned jobs made by FMWorks, uploaded drawings without room pins,
+   the Duty roster, cast-resin equipment). Rule: before a new facility goes live, walk every role through every stage on
+   that facility's own data (G-2), not only on Facility One.
+2. **A test protected the wrong rule** (managers doing field work). Rule: every owner decision in the ledger that changes
+   who may do what gets a test that states the owner's rule in words.
+3. **Screens decided things from data the viewer cannot read.** Rule: what a Technician sees is tested as a Technician (G-3).
+4. **Data was prepared without checking the source** (equipment type). Rule: checklists and plans are checked against the
+   equipment register before loading (G-4).
+5. **Ollie was not updated with each change.** Rule: every change a user sees gets an Ollie answer and a ranking test.
+
+## Go-live gate (all must be ticked before the app goes live)
+
+- [ ] G-1 Production shows the release build (footer Build matches the release commit); testers use only that address.
+- [ ] G-2 Role walk-through on each facility: Technician, Checking Technician, Supervisor, Facility Manager, Approver,
+      Finance, from a planned job and a reported fault to Closed, with photos, checklist, location and endorsement.
+- [ ] G-3 Signed in as a Technician: take over, photos, checklist, location star, completion all work.
+- [ ] G-4 Every job checklist matches the equipment register (type, rating) and has Normal ranges.
+- [ ] G-5 Every room used by equipment is placed on its drawing (Facility Readiness shows no red for rooms on drawings).
+- [ ] G-6 `npm run release:verify` passes, including `tests/facility2-uat-regressions.test.ts`.
+- [ ] G-7 Test mobile number 9155 5690 and "(UAT)" people removed from the live data.

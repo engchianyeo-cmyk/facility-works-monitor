@@ -76,7 +76,8 @@ describe("D-58 built-in Help guide", () => {
     expect(panel).toContain("fetch(`/api/assistant/daily-round?q=");
     // 1 Dec 2026 (Release 3): the ninth is "Is my facility ready?".
     expect(panel).toContain("fetch(`/api/assistant/readiness?q=");
-    expect(panel.match(/fetch\(/g)?.length).toBe(9);
+    expect(panel).toContain("fetch(`/api/assistant/checker?q=");
+    expect(panel.match(/fetch\(/g)?.length).toBe(10);
     expect(panel).toContain("if (!aiEnabled");
   });
 });

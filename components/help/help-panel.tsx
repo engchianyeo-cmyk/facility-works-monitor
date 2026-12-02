@@ -1,5 +1,6 @@
 "use client";
 
+import { checkerSummary, type CheckerAnswer } from "@/lib/help/checker";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -104,6 +105,16 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
     } catch { /* best-effort extra */ }
   }
   const readyFound = Boolean(ready?.asked);
+  // Owner, 2 Dec 2026: "Who is the Checking Technician for me?" — from the reader's own Work Orders and the Duty roster.
+  const [checker, setChecker] = useState<CheckerAnswer | null>(null);
+  async function findChecker() {
+    setChecker(null);
+    try {
+      const response = await fetch(`/api/assistant/checker?q=${encodeURIComponent(query.trim())}`, { cache: "no-store" });
+      if (response.ok) setChecker(await response.json());
+    } catch { /* best-effort extra */ }
+  }
+  const checkerFound = Boolean(checker?.asked);
   const peopleFound = Boolean(people?.intent && (people.facilities.length > 0 || (people.superAdministrators ?? []).length > 0));
   // UAT 21 Nov 2026: a step-by-step walk through the Work Order on screen, and "what should I do now?" answered from it.
   const [tour, setTour] = useState(false);
@@ -125,6 +136,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
     void findSla();
     void findRound();
     void findReadiness();
+    void findChecker();
     if (aiEnabled) void askAi();
     else void keepQuestion(results.length ? "prepared" : "none", results[0]?.id ?? null);
   }
@@ -382,6 +394,16 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                   </ul>
                   {places.note && <p className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">{places.note}</p>}
                   <p className="mt-1 text-xs text-slate-600">From the facility&apos;s equipment and area lists. Check on the facility drawings.</p>
+                </div>
+              )}
+              {asked && checkerFound && checker && (
+                <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50 p-3" data-testid="ollie-checker">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-violet-800">Your Checking Technician</p>
+                  <p className="mt-1 text-sm text-slate-800">{checkerSummary(checker)}</p>
+                  {checker.lead.length > 0 && <ul className="mt-1 space-y-0.5 text-sm">{checker.lead.map((j) => <li key={j.id}><a href={`/work-orders/${j.id}`} className="font-semibold text-blue-700 underline">{j.number ?? "Work Order"}</a> {j.title}: <span className="font-semibold">{j.checker ?? "not named yet"}</span></li>)}</ul>}
+                  {checker.checking.length > 0 && <><p className="mt-2 text-xs font-semibold text-violet-900">You are the Checking Technician on:</p>
+                    <ul className="space-y-0.5 text-sm">{checker.checking.map((j) => <li key={j.id}><a href={`/work-orders/${j.id}`} className="font-semibold text-blue-700 underline">{j.number ?? "Work Order"}</a> {j.title} (Lead: {j.lead ?? "not assigned"})</li>)}</ul></>}
+                  <p className="mt-1 text-xs text-slate-600">The Checking Technician is named on each Work Order (not fixed to a person); it is always another Technician of the facility, not the Lead Technician.</p>
                 </div>
               )}
               {asked && readyFound && ready && (

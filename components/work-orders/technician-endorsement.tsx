@@ -32,10 +32,12 @@ export function checkerChecks(stage: "submission" | "review", inHouse: boolean, 
   return checks;
 }
 
-export default function TechnicianEndorsement({ workOrderId, required, canEndorse, endorsements, stageSetting, blocked = null, superseded = false, finalCost = null, stage = "review", inHouse = false, quotations = [] }: {
+export default function TechnicianEndorsement({ workOrderId, required, canEndorse, endorsements, stageSetting, blocked = null, superseded = false, finalCost = null, stage = "review", inHouse = false, quotations = [], checker = null }: {
   workOrderId: string; required: boolean; canEndorse: boolean; endorsements: Endorsement[]; stageSetting: string;
   blocked?: { code: string; message: string } | null; superseded?: boolean; finalCost?: FinalCostSummary | null;
   stage?: "submission" | "review"; inHouse?: boolean; quotations?: QuotationSummary[];
+  /** M49 (owner, 2 Dec 2026): who the Checking Technician is, so the Lead Technician knows. */
+  checker?: string | null;
 }) {
   const router = useRouter();
   const competing = quotations.length > 1;
@@ -67,6 +69,9 @@ export default function TechnicianEndorsement({ workOrderId, required, canEndors
     {actionNeeded && <p className="mb-3 inline-block rounded bg-red-600 px-3 py-1 text-sm font-black uppercase tracking-wide text-white">Action needed — your endorsement</p>}
     <h2 id="technician-endorsement-title" className="font-semibold text-amber-950">Checking Technician endorsement</h2>
     <p className="mt-1 text-sm text-amber-900">The Checking Technician (another Technician of this facility, not the Lead Technician) confirms the Work Order is authentic. Both Technicians share joint and several responsibility. This facility: {stageSetting}.</p>
+    <p className="mt-2 text-sm text-amber-950" data-testid="checking-technician-name">{checker
+      ? <>Checking Technician: <strong>{checker}</strong> (the Lead Technician&apos;s partner on the Duty roster, unless the Facility Manager chose another).</>
+      : <>Checking Technician: <strong>not named yet</strong>. The Facility Manager, a Supervisor or the Approver names one under Who does the work.</>}</p>
     {required && <p className="mt-2 text-sm font-bold text-amber-900">Endorsement is needed now.</p>}
     {superseded && <p role="alert" className="mt-2 rounded border border-red-200 bg-white p-2 text-sm font-semibold text-red-800">The final cost or variation order changed after the last endorsement, so it no longer counts. Check the changes and endorse again.</p>}
     {finalCost && <div className="mt-3 rounded-lg border border-amber-200 bg-white p-3 text-sm" aria-label="Final cost being endorsed">

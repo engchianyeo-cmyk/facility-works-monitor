@@ -1,0 +1,138 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { searchHelp } from "@/lib/help/guide-content";
+import { workOrderTour } from "@/lib/help/work-order-tour";
+import { asksAboutMyChecker, checkerSummary } from "@/lib/help/checker";
+import { canTakeOver } from "@/lib/work-orders/permissions";
+import { validateEvidenceFile } from "@/lib/evidence";
+
+/**
+ * Facility 2 UAT, 1-2 Dec 2026 (owner: "I would like to confirm that these mistakes are captured and made good in the
+ * future before the app becomes live"). One guard per defect in docs/audit/FMWorks-Defect-Register.md, section
+ * "Facility 2 UAT". If one of these fails, the same mistake is coming back.
+ */
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const page = read("app/work-orders/[id]/page.tsx");
+
+describe("F2-01/02 the right Technician can always do the work", () => {
+  const base = { role: "technician" as const, actorId: "t1", status: "in_progress", assignedTechnicianId: "fm", holderRole: "facility_manager", facilityMember: true };
+  it("a Technician of the facility may take over a job held by a manager", () => {
+    expect(canTakeOver(base)).toBe(true);
+  });
+  it("but not a job held by another Technician, nor as its Checking Technician, nor from another facility", () => {
+    expect(canTakeOver({ ...base, holderRole: "technician" })).toBe(false);
+    expect(canTakeOver({ ...base, checkingTechnicianId: "t1" })).toBe(false);
+    expect(canTakeOver({ ...base, facilityMember: false })).toBe(false);
+    expect(canTakeOver({ ...base, role: "facility_manager" })).toBe(false);
+  });
+  it("reads the holder's role from data a Technician can see (not other people's profiles)", () => {
+    expect(page).toContain('supabase.rpc("visible_facility_memberships")');
+    expect(page).not.toContain('from("profiles").select("role,display_name").eq("id", order.assigned_technician_id)');
+    expect(page).toContain("<TakeOverJob");
+  });
+  it("managers are not offered Accept on an unassigned job (they assign a Technician)", () => {
+    expect(page).toContain('allowedActions.filter((action) => action !== "accept" && action !== "accept_responsibility")');
+  });
+});
+
+describe("F2-03/10 who does and who checks the job is always shown", () => {
+  const header = read("components/work-orders/work-order-decision-header.tsx");
+  it("names the Lead and Checking Technician and who is on duty now", () => {
+    for (const text of ["Lead Technician (does the work):", "Checking Technician (checks and endorses):", "On duty now (", "not on this shift (specially appointed)"]) expect(header).toContain(text);
+    expect(page).toContain("checking-technician-note");
+    expect(read("components/work-orders/technician-endorsement.tsx")).toContain("checking-technician-name");
+  });
+  it("does not tell a Technician to start work that is already submitted", () => {
+    expect(header).toContain("Your work is submitted.");
+  });
+});
+
+describe("F2-06 the job checklist says how it is saved", () => {
+  const checklist = read("components/work-orders/job-checklist.tsx");
+  it("OK / Not OK is the save, and open items are easy to find", () => {
+    for (const text of ["there is no other Save button", "Not saved yet: press OK or Not OK", "Not yet recorded", "Go to the next item not yet recorded"]) expect(checklist).toContain(text);
+    expect(read("components/work-orders/work-order-actions.tsx")).toContain('if (item.startsWith("Job checklist")) return "#job-checklist";');
+  });
+});
+
+describe("F2-07/08 the location is marked on the right plan and shown on the layout", () => {
+  const drawings = read("components/work-order-drawings.tsx");
+  it("opens on the plan of the job's floor and lets any plan be chosen for marking", () => {
+    expect(drawings).toContain("drawingForPlace(");
+    expect(drawings).toContain("Mark the location on this plan");
+  });
+  it("shows the saved star on the layout viewer", () => {
+    expect(drawings).toContain("marker={markerFor(selectedDrawing.code)}");
+    expect(drawings).toContain("★ Work Order location");
+  });
+});
+
+describe("F2-13 reports are uploaded as PDF, and locked evidence explains itself", () => {
+  it("a Word file is refused with 'save it as PDF first'", () => {
+    const file = new File([new Uint8Array([80, 75, 3, 4])], "Annual report.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+    expect(validateEvidenceFile(file, new Uint8Array([80, 75, 3, 4]))).toContain("Save it as PDF first");
+  });
+  it("a PDF report is accepted", () => {
+    const bytes = new TextEncoder().encode("%PDF-1.4 report");
+    expect(validateEvidenceFile(new File([bytes], "report.pdf", { type: "application/pdf" }), bytes)).toBeNull();
+  });
+  it("the locked Evidence box says how to add a missing document", () => {
+    expect(page).toContain("Withdraw Completion for Correction");
+  });
+});
+
+describe("F2-09/12 Ollie answers what the Facility 2 team asked", () => {
+  const top = (question: string, role: string, id: string, within = 1) =>
+    expect(searchHelp(question, role as never).slice(0, within).map((f) => f.id)).toContain(id);
+  it("Technicians", () => {
+    top("the duty technician cannot add photos", "technician", "take-over-job");
+    top("Job checklist: 19 items not yet recorded", "technician", "checklist-not-recorded");
+    top("is there a save button for the readings", "technician", "checklist-not-recorded");
+    top("how to mark the location", "technician", "mark-location");
+    top("the annual switchroom report cannot be submitted", "technician", "add-report-after-submit");
+    top("why can't I upload a word document", "technician", "evidence-word-file");
+  });
+  it("Supervisors, Facility Managers and Approvers", () => {
+    top("how do I approve the work order", "supervisor", "approve-work-order");
+    top("how to review the completed work", "supervisor", "approve-as-completed");
+    top("who should I assign the work order to", "facility_manager", "assign-recommended");
+  });
+  it("walks approvers through their own part", () => {
+    const titles = workOrderTour("completed", "supervisor", true).map((s) => s.title);
+    expect(titles).toContain("5 · Approve as Completed");
+    expect(titles).toContain("2 · Checking Technician endorses first");
+  });
+  it("answers 'who is my Checking Technician?'", () => {
+    expect(asksAboutMyChecker("Who is the Checking Technician for me when I am Technician 4?")).toBe(true);
+    expect(asksAboutMyChecker("what does the checking technician do")).toBe(false);
+    expect(checkerSummary({ asked: true, lead: [{ id: "w", number: "FW-1", title: "t", status: "assigned", checker: "Chandra Kumar (UAT)" }], checking: [], partner: null }))
+      .toContain("your Checking Technician is Chandra Kumar (UAT)");
+  });
+});
+
+/** Owner, 2 Dec 2026: "Train Ollie to be SMARTER" — other words, short forms, word endings and typing slips. */
+describe("Ollie understands the team's own words", () => {
+  const top = (question: string, role: string, id: string, within = 1) =>
+    expect(searchHelp(question, role as never).slice(0, within).map((f) => f.id)).toContain(id);
+  it("short forms and other words for the same thing", () => {
+    top("how do i attach pictures to the job", "technician", "add-photos");
+    top("tech cant add pics", "technician", "add-photos", 2);
+    top("where to put the pin on the layout", "technician", "mark-location");
+    top("unable to upload the word report", "technician", "evidence-word-file", 2);
+    top("FM is the lead tech", "technician", "take-over-job", 3);
+  });
+  it("typing slips", () => {
+    top("how to aprove the work order", "supervisor", "approve-work-order");
+    top("how to record the values on the chekclist", "technician", "checklist-not-recorded", 2);
+    top("insert before and after fotos", "technician", "add-photos");
+  });
+  it("everyday questions", () => {
+    top("how do i start my job", "technician", "start-work");
+    top("how do i endorse", "technician", "endorse-work");
+    top("how to raise a new job", "technician", "raise-work-order");
+  });
+  it("still says nothing rather than a wrong answer", () => {
+    expect(searchHelp("Is there a room to store morphine?")).toEqual([]);
+    expect(searchHelp("zzzz qqqq")).toEqual([]);
+  });
+});

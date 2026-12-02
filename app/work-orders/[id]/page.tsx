@@ -653,7 +653,12 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         <EvidencePanel parentType="work_order" parentId={id} canMutate={evidenceCanMutate} canDelete={evidenceCanMutate} readOnlyReason={status==="submitted" ? "This Work Order is awaiting approval. The preparer may still add supporting photos, video or voice notes; other users view evidence only." : !order.assigned_technician_id ? "This Work Order has no assigned field owner. Authorized management must record an assignment before field evidence can be added."
           // Owner, 30 Nov 2026: say plainly who adds the photos, and when.
           : ["approved", "assigned", "in_progress"].includes(status) && order.assigned_technician_id !== identity.userId ? `Photos, videos and voice notes are added by Lead Technician of this job, ${resolvedAssignee ?? "the assigned Technician"}, while doing the work. You can view them here.`
-          : status === "approved" && order.assigned_technician_id === identity.userId ? "Press Start the work first; then add Before photos of the fault and After photos of the finished work here." : undefined} />
+          : status === "approved" && order.assigned_technician_id === identity.userId ? "Press Start the work first; then add Before photos of the fault and After photos of the finished work here."
+          // Owner, 2 Dec 2026 ("the annual switchroom report cannot be submitted"): evidence is locked once the work is submitted.
+          : status === "completed" && !openDocumentCorrection ? (order.assigned_technician_id === identity.userId
+            ? "The work is submitted, so evidence is locked. To add a missing document (e.g. the test report as PDF): press Withdraw Completion for Correction in the Supporting-document correction box below, upload it, then submit physical completion again; or ask the Supervisor or Facility Manager to open a correction."
+            : isApprovalAuthority(identity.role) ? "The work is submitted, so evidence is locked. To let the Lead Technician add a missing document (e.g. the test report), open a Supporting-document correction below with the reason; close it after checking the document." : undefined)
+          : ["reviewed", "closed"].includes(status) && !openDocumentCorrection && isApprovalAuthority(identity.role) ? "The job is approved, so evidence is locked. To add a missing document, open a Supporting-document correction below." : undefined} />
       </div>
   );
 
@@ -693,6 +698,11 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
           viewerResponsible: isPreparer(context) || order.assigned_technician_id === identity.userId,
           draftToFinish: status === "draft" && isPreparer(context) && approvalReadiness?.ready === false,
           waitingFor: nextResponsibility && !nextResponsibility.viewerIsResponsible ? `${nextResponsibility.who} (${nextResponsibility.role}) to ${nextResponsibility.action}` : null,
+          // Owner, 2 Dec 2026: who does and who checks the job, and who is on duty this shift.
+          checker: secondTechnicianName,
+          workSubmitted: ["completed", "reviewed", "closed"].includes(status),
+          leadOnDuty: duty && order.assigned_technician_id ? duty.technicians.some((t) => t.id === order.assigned_technician_id) : null,
+          onDuty: duty ? { shift: duty.shift, technicians: duty.technicians.map((t) => t.name), supervisor: duty.supervisor?.name ?? null } : null,
         }}
       />
 
@@ -835,6 +845,15 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       )}
       <CopiedParties workOrderId={id} people={people} selected={copiedIds} canEdit={copiedEditable} />
 
+      {["approved", "assigned", "in_progress", "completed"].includes(status) && (order.assigned_technician_id === identity.userId || isNamedT2) && (
+        <p data-testid="checking-technician-note" className="rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-950">
+          {order.assigned_technician_id === identity.userId
+            ? secondTechnicianName
+              ? <>Your Checking Technician on this job: <strong>{secondTechnicianName}</strong>. Work with him; he checks and endorses the work.</>
+              : <>No Checking Technician is named on this job yet. The Facility Manager, a Supervisor or the Approver names one.</>
+            : <>You are the Checking Technician on this job. Lead Technician: <strong>{order.assigned_to ?? "not assigned"}</strong>. Work with him; you check and endorse the work.</>}
+        </p>
+      )}
       {takeOverAllowed && holder && (
         <TakeOverJob workOrderId={id} holderName={holder.display_name ?? "someone"} holderRole={roleLabel(holder.role)} />
       )}
@@ -909,7 +928,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       </div>
 
       {/* The reviewer's decision comes last, after the costs, evidence and records above. */}
-      {(endorsementRequired || endorsements.length > 0) && <TechnicianEndorsement workOrderId={id} required={endorsementRequired} canEndorse={canEndorse} endorsements={endorsements} stageSetting={endorsementStage} blocked={status === "completed" ? endorsementStatus?.blocked ?? null : null} superseded={Boolean(endorsementStatus?.superseded)} finalCost={status === "completed" ? endorsementStatus?.final_cost ?? null : null} stage={status === "draft" ? "submission" : "review"} inHouse={Boolean(order.in_house_work)} quotations={checkerQuotations} />}
+      {(endorsementRequired || endorsements.length > 0) && <TechnicianEndorsement workOrderId={id} required={endorsementRequired} canEndorse={canEndorse} endorsements={endorsements} stageSetting={endorsementStage} blocked={status === "completed" ? endorsementStatus?.blocked ?? null : null} superseded={Boolean(endorsementStatus?.superseded)} finalCost={status === "completed" ? endorsementStatus?.final_cost ?? null : null} stage={status === "draft" ? "submission" : "review"} inHouse={Boolean(order.in_house_work)} quotations={checkerQuotations} checker={secondTechnicianName} />}
       <ShareLearning workOrderId={id} canShare={canShareLearning} canHide={canHideLearning} userId={identity.userId} learnings={sharedLearnings} assistantName={assistantSettings.name} />
       {!workStage && actionsEl}
     </main>

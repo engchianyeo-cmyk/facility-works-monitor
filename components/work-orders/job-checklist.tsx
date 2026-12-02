@@ -26,9 +26,16 @@ export default function JobChecklist({ workOrderId, items, results, canRecord, n
         </span>
       </div>
       <p className="mt-1 text-sm text-slate-600">
-        Work through each item and record it as you go; it is saved straight away. Compare each reading with its Normal range. Not OK needs a note
+        Work through each item: type the reading (if asked), then press OK or Not OK. That button saves the item and its reading; there is no other Save button. Compare each reading with its Normal range. Not OK needs a note
         {canRecord ? " — raise a separate Work Order for anything that needs more work." : "."} Physical completion can be submitted once every item is recorded.
       </p>
+      {canRecord && done < items.length && (
+        <button type="button" data-testid="checklist-next"
+          onClick={() => { const next = items.find((i) => !byItem.has(i.id)); if (next) document.getElementById(`checklist-item-${next.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }}
+          className="mr-2 mt-2 inline-flex min-h-11 items-center rounded-lg bg-amber-500 px-4 text-sm font-black text-amber-950 hover:bg-amber-400">
+          Go to the next item not yet recorded ({items.length - done} left)
+        </button>
+      )}
       <a href={`/work-orders/${workOrderId}/checklist`} className="mt-2 inline-flex min-h-11 items-center gap-1 rounded-lg border border-teal-600 bg-white px-4 text-sm font-bold text-teal-800 hover:bg-teal-50" data-testid="checklist-form-link">
         <span aria-hidden>🖨</span> Checklist form to print and fill in on site
       </a>
@@ -70,10 +77,10 @@ function Row({ workOrderId, item, result, canRecord, names }: { workOrderId: str
   }
 
   return (
-    <li className={`p-3 ${result ? (result.ok ? "bg-emerald-50/60" : "bg-red-50") : ""}`} data-testid="job-checklist-item">
+    <li id={`checklist-item-${item.id}`} className={`scroll-mt-24 p-3 ${result ? (result.ok ? "bg-emerald-50/60" : "bg-red-50") : ""}`} data-testid="job-checklist-item">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <p className="font-bold text-slate-900">{item.label}</p>
+          <p className="font-bold text-slate-900">{item.label}{!result && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-[11px] font-black text-amber-900">Not yet recorded</span>}</p>
           {normal && <p className="text-xs font-semibold text-slate-600">Normal: {normal}</p>}
           {item.guide && <p className="text-xs text-slate-500">{item.guide}</p>}
         </div>
@@ -102,6 +109,9 @@ function Row({ workOrderId, item, result, canRecord, names }: { workOrderId: str
             </label>
           )}
         </div>
+      )}
+      {canRecord && value !== null && (!result || result.reading == null || Number(result.reading) !== value) && (
+        <p className="mt-1 text-xs font-bold text-blue-800">Not saved yet: press OK or Not OK to save this reading.</p>
       )}
       {outside && canRecord && <p className="mt-1 text-xs font-bold text-amber-800">Outside the Normal range: check again; if it is real, press Not OK with a note and raise a Work Order.</p>}
       {error && <p className="mt-1 text-xs font-bold text-red-700" role="alert">{error}</p>}

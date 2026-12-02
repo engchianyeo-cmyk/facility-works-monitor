@@ -23,6 +23,8 @@ const TEXT: Record<string, { text: string; href: string }> = {
   // M43 (owner, 30 Nov 2026): shift handover.
   work_order_handover_offered: { text: "handed over to you at the end of a shift — open it, read the note and press Accept the job", href: "" },
   work_order_handed_over: { text: "handed over to the incoming duty Technician at the shift change", href: "" },
+  // M49 (owner, 2 Dec 2026): the Lead Technician is told who checks his work.
+  work_order_checking_technician_for_you: { text: "your Checking Technician for this job has been named (your partner on the Duty roster) — see the Checking Technician box", href: "#technician-endorsement" },
   // M48 (owner, 1 Dec 2026): the right Technician can always do the work.
   work_order_taken_over: { text: "taken over by a Technician of the facility, who now does the work as Lead Technician", href: "#primary-assignment" },
 };

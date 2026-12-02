@@ -86,7 +86,8 @@ describe("D-11 second Technician endorsement and actual work times", () => {
 
   it("names the assigned Technician and who may change the Work Order (D-12)", () => {
     const header = read("components/work-orders/work-order-decision-header.tsx");
-    expect(header).toContain("Assigned Technician:");
+    expect(header).toContain("Lead Technician (does the work):");
+    expect(header).toContain("Checking Technician (checks and endorses):");
     expect(header).toContain("Only the assigned Technician (or the superior who created it, while a Draft) can change");
     expect(header).toContain("You are signed in as");
     expect(read("app/work-orders/[id]/page.tsx")).toContain("viewerResponsible: isPreparer(context) || order.assigned_technician_id === identity.userId");
