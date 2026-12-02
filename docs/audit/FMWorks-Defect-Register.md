@@ -179,6 +179,7 @@ back. Guards: `tests/facility2-uat-regressions.test.ts` (app and Ollie), `tests/
 | F2-14 | Testers saw an old version (no Ollie, sample layout, Staffing menu) | The project's Production address shows main, not the UAT branch | Use the branch link and check the footer Build | Go-live G-1 | Process |
 | F2-15 | Ollie read aloud with no way to stop | No stop control | Red Stop button | Existing tests | Live (M43) |
 | F2-16 | The Facility Manager saw Facility One's Technicians | Team list not limited to the viewer's facilities | Scoped to own facilities | Existing tests | Live (M47) |
+| F2-17 | A planned job's title did not say how often or for which equipment ("Run pump 30 min; …") | The task text was used as the title | Titles read "Weekly · Sprinkler pump — electric duty (F2-FP-01) · …"; open jobs retitled | SQL M50; regression F2-17 | M50, to apply |
 
 ## Why it happened again, and the rule from now on
 

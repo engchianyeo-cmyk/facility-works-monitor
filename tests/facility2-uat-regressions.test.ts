@@ -136,3 +136,9 @@ describe("Ollie understands the team's own words", () => {
     expect(searchHelp("zzzz qqqq")).toEqual([]);
   });
 });
+
+describe("F2-17 planned jobs say how often and for which equipment", () => {
+  it("Ollie explains the title", () => {
+    expect(searchHelp("what does weekly mean in the work order title", "technician").slice(0, 2).map((f) => f.id)).toContain("planned-job-title");
+  });
+});
