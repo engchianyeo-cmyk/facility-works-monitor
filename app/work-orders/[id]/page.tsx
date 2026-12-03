@@ -690,7 +690,11 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
 
   return (
     <main className="mx-auto max-w-5xl space-y-8 p-4 sm:p-6 lg:p-8">
-      <Link href="/work-orders" className="text-sm font-medium text-blue-700 hover:underline">← All work orders</Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link href="/work-orders" className="text-sm font-medium text-blue-700 hover:underline">← All work orders</Link>
+        {/* Owner, 3 Dec 2026: "make a good report for management viewing" — one page with people, times, results and sign-offs. */}
+        {["completed", "reviewed", "closed"].includes(status) && <Link href={`/work-orders/${id}/report`} className="min-h-11 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-800">📄 Job Completion Report</Link>}
+      </div>
       <HelpContext id={id} reference={order.work_order_number ?? "Work Order"} status={status} inHouse={Boolean(order.in_house_work)} missing={draftMissing.map(String)} checklist={checklist.items.length > 0}
         part={order.assigned_technician_id === identity.userId ? "lead" : secondTechnicianId && secondTechnicianId === identity.userId ? "checker" : ["supervisor", "facility_manager", "approver", "administrator"].includes(identity.role) ? "approver" : order.requested_by === identity.userId ? "raiser" : "none"}
         lead={resolvedAssignee ?? undefined} checker={secondTechnicianName ?? undefined} />

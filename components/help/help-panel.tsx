@@ -295,6 +295,15 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
               </section>
             )}
 
+            {!workOrder && (
+              // UAT 3 Dec 2026 (owner: "Ollie now does not have the prompt to guide user through the work order"): the
+              // walk-through belongs to a Work Order, so on other pages Ollie says where to find it.
+              <section className="rounded-lg border border-violet-200 bg-violet-50 p-3">
+                <p className="font-semibold text-violet-900">Want me to walk you through a Work Order?</p>
+                <p className="mt-1 text-slate-700">Open the Work Order first (from <Link href="/work-orders" className="font-semibold text-blue-800 underline">Work Orders</Link> or the bell, Notices), then press Help: the button <strong>Walk me through this Work Order, step by step</strong> is at the top, with what you do next for your part on it.</p>
+              </section>
+            )}
+
             {guide && (
               <section>
                 <p className="text-slate-600">{guide.intro}</p>

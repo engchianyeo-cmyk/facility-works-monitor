@@ -4,6 +4,7 @@ import { didYouMean, searchHelp, stageAdvice, starterQuestions } from "@/lib/hel
 import { workOrderTour } from "@/lib/help/work-order-tour";
 import { asksAboutMyChecker, checkerSummary } from "@/lib/help/checker";
 import { canTakeOver } from "@/lib/work-orders/permissions";
+import { durationText, eventLabel, outcomeLine } from "@/lib/work-orders/job-report";
 import { validateEvidenceFile } from "@/lib/evidence";
 
 /**
@@ -190,6 +191,8 @@ describe("Ollie's question bank", () => {
     ["The duty technician cannot add photos", "technician", "take-over-job"],
     ["The lead technician is not on duty, can the duty technician take over?", "technician", "take-over-job"],
     ["It is in-house testing, how do I show no pricing is needed?", "technician", "in-house-no-cost"],
+    ["What is the purpose of Duplicate as draft?", "technician", "duplicate-as-draft"],
+    ["Where is the full report of this job for management?", "approver", "job-report"],
     ["Where are the job checklist items not yet recorded?", "technician", "checklist-not-recorded"],
     ["How do I mark the location on the drawing?", "technician", "mark-location"],
     ["A reading is outside the normal range on the checklist", "technician", "checklist-out-of-range"],
@@ -274,6 +277,37 @@ describe("F2-22 the Checking Technician's steps are never dropped", () => {
     expect(page).toContain('(Boolean(secondTechnicianId) && ["assigned", "in_progress", "completed"].includes(status))) && <TechnicianEndorsement');
     expect(read("components/work-orders/technician-endorsement.tsx")).toContain("Nothing to endorse yet.");
     expect(page).toContain("(Checking Technician) endorses after the work is submitted");
+  });
+});
+
+/** F2-23 (owner, 3 Dec 2026 17:34, Ollie opened on Home): "Ollie now does not have the prompt to guide user through the work order." */
+describe("F2-23 Ollie points to the Work Order walk-through from other pages", () => {
+  it("keeps the walk-through button on Work Orders and says where it is elsewhere", () => {
+    const panel = read("components/help/help-panel.tsx");
+    expect(panel).toContain("Walk me through this Work Order, step by step</button>");
+    expect(panel).toContain("Want me to walk you through a Work Order?");
+    expect(page).toContain("<HelpContext id={id}");
+  });
+});
+
+/** F2-24 (owner, 3 Dec 2026): a duplicate showed no people or times; "make a good report for management viewing". */
+describe("F2-24 Job Completion Report", () => {
+  it("is offered on finished Work Orders and covers people, times, results, evidence, sign-offs, cost and follow-up", () => {
+    expect(page).toContain("/report`}");
+    const report = read("app/work-orders/[id]/report/page.tsx");
+    for (const part of ["The job", "People", "Times", "Work done", "Job checklist results", "Evidence", "Sign-offs", "Cost", "Follow-up", "History", "Supervisor on duty during the work", "Print or save as PDF"]) expect(report).toContain(part);
+    expect(report).toContain('rpc("roster_on_duty", { p_facility_id: o.facility_id, p_at: workStart })');
+  });
+  it("summarises the outcome for management", () => {
+    const ok = outcomeLine("closed", { total: 3, recorded: 3, ok: 3, notOk: 0, outOfRange: 0, readings: 2 });
+    expect(ok).toEqual({ tone: "good", text: "Completed. All 3 checklist items OK, every reading within its Normal range." });
+    expect(outcomeLine("closed", { total: 3, recorded: 3, ok: 2, notOk: 1, outOfRange: 1, readings: 2 }).tone).toBe("attention");
+    expect(durationText("2026-12-02T04:29:00Z", "2026-12-03T07:29:00Z")).toBe("1 d 3 h 0 min");
+    expect(eventLabel({ action: "work_order_endorsed", from_status: "completed", to_status: "completed" })).toBe("Endorsed by the Checking Technician");
+  });
+  it("M54: a duplicate leaves the internal notes behind", () => {
+    const m54 = read("supabase/migrations/20261213120000_duplicate_leaves_internal_notes.sql");
+    expect(m54).not.toContain("      source_order.internal_notes, actor_name,");
   });
 });
 

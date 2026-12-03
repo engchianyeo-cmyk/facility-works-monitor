@@ -246,6 +246,7 @@ async function main() {
   sql("tests/sql/reading_ranges_required.test.sql");
   sql("tests/sql/duty_takeover.test.sql");
   sql("tests/sql/lead_name_follows.test.sql");
+  sql("tests/sql/duplicate_without_notes.test.sql");
   const env = {
     ...process.env,
     ...identities,
