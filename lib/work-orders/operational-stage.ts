@@ -47,7 +47,7 @@ export function deriveWorkOrderOperationalStage(input: {
   if (input.status === "assigned" || input.status === "in_progress") {
     if (workRecordReceived && labourHoursRecorded) {
       return completion.ready
-        ? { label: "Ready for Administrator Completion", nextAction: "Mark Completed", completion }
+        ? { label: "Ready to submit Physical Completion", nextAction: "Submit Physical Completion", completion }
         : { label: "Awaiting After Evidence", nextAction: "Add After Evidence", completion };
     }
     if (workRecordReceived || labourHoursRecorded) {

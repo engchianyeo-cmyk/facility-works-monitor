@@ -15,7 +15,7 @@ const typeLabel = (value: string) => COST_TYPES.find(([code]) => code === value)
 const sgd = (value: number) => `S$${value.toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const blankRow = (key: number): DraftRow => ({ key, cost_type: "material", description: "", unit: "", quantity: "1", unit_rate: "" });
 
-export default function ActualCostEditor({ lines, editable, userId, confirmed, busy, onSave, onSaveMany, onDelete, onConfirm, contractorWork = false, actionNeeded = false }: {
+export default function ActualCostEditor({ lines, editable, userId, confirmed, busy, onSave, onSaveMany, onDelete, onConfirm, contractorWork = false, actionNeeded = false, inHouse = false }: {
   lines: ActualCostLine[]; editable: boolean; userId: string; confirmed: boolean; busy: boolean;
   onSave: (payload: Record<string, unknown>) => Promise<void>; onConfirm: () => Promise<void>;
   /** Saves several lines in one go (e.g. every line of the contractor's revised quotation); resolves true when all were saved. */
@@ -26,6 +26,8 @@ export default function ActualCostEditor({ lines, editable, userId, confirmed, b
   onDelete?: (costLineId: string) => Promise<void>;
   /** Red highlight: the Technician still has to confirm the cost record. */
   actionNeeded?: boolean;
+  /** UAT 3 Dec 2026 (owner): in-house work has no pricing; a test or inspection confirms "no cost" in one press. */
+  inHouse?: boolean;
 }) {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [rows, setRows] = useState<DraftRow[]>([blankRow(1)]);
@@ -35,17 +37,21 @@ export default function ActualCostEditor({ lines, editable, userId, confirmed, b
   const rowsReady = rows.length > 0 && rows.every((row) => row.description.trim() && row.unit.trim() && Number(row.quantity) >= 0 && row.unit_rate !== "" && Number(row.unit_rate) >= 0);
   const setRow = (key: number, change: Partial<DraftRow>) => setRows((current) => current.map((row) => row.key === key ? { ...row, ...change } : row));
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [addingParts, setAddingParts] = useState(false);
   const actual = lines.filter(line => line.cost_phase === "actual");
   const actualTotal = actual.reduce((sum, line) => sum + Number(line.amount), 0);
   const canEdit = (line: ActualCostLine) => editable && line.entered_by === userId
     && !line.technician_certified_at && !line.approved_at;
   const editing = actual.find(line => line.id === editingId && canEdit(line));
+  const noCostInHouse = inHouse && !actual.length;
+  const confirmLabel = noCostInHouse ? `${confirmed ? "Reconfirm" : "Confirm"} Actual Costing: no cost, in-house work` : `${confirmed ? "Reconfirm" : "Confirm"} Actual Costing`;
   const input = "mt-1 min-h-11 w-full rounded border border-slate-300 bg-white px-3 text-sm";
   return <section className={`mt-6 pt-5 ${actionNeeded ? "rounded border-4 border-red-500 bg-red-50 px-4 pb-4" : "border-t border-slate-200"}`} aria-labelledby="actual-cost-heading">
-    {actionNeeded && <p className="mb-2 inline-block rounded bg-red-600 px-3 py-1 text-sm font-black text-white">Action needed: check the lines, then click {confirmed ? "Reconfirm" : "Confirm"} Actual Costing</p>}
-    <h3 id="actual-cost-heading" className="font-black">{contractorWork ? "Itemised cost record (optional)" : "Actual Cost"}</h3>
+    {actionNeeded && <p className="mb-2 inline-block rounded bg-red-600 px-3 py-1 text-sm font-black text-white">{noCostInHouse ? <>Action needed: click {confirmLabel}</> : <>Action needed: check the lines, then click {confirmLabel}</>}</p>}
+    <h3 id="actual-cost-heading" className="font-black">{contractorWork ? "Itemised cost record (optional)" : inHouse ? "Actual Cost — in-house work, no pricing" : "Actual Cost"}</h3>
+    {inHouse && <p className="mt-1 rounded border border-teal-300 bg-teal-50 p-3 text-sm text-teal-950">In-house work needs <strong>no pricing</strong>. For a test, inspection or check of the condition of equipment (e.g. the weekly pump run) there is nothing to enter: press <strong>Confirm Actual Costing: no cost, in-house work</strong>. Record only spare parts or materials taken from stock, if any were used.</p>}
     {contractorWork && <p className="mt-1 text-sm text-slate-700">For contractor work the actual cost is the <strong>final contractor charge</strong> entered in Final Cost Reconciliation, backed by the attached quotation. Lines here are optional, for example your own staff&apos;s labour or materials you supplied. Confirm the record (even if empty) before submitting the work for review.</p>}
-    <p className="mt-1 text-sm text-slate-600">{confirmed ? "Confirmed" : "Draft"} execution costs. Changes require costing confirmation again; approved quotations and certified lines retain their controls.</p>
+    {!noCostInHouse && <p className="mt-1 text-sm text-slate-600">{confirmed ? "Confirmed" : "Draft"} execution costs. Changes require costing confirmation again; approved quotations and certified lines retain their controls.</p>}
     {actual.map(line => <article key={line.id} className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded border bg-white p-3 text-sm">
       <div><strong>{line.description}</strong><p>{typeLabel(line.cost_type)} · {line.quantity} {line.unit} × S${Number(line.unit_rate).toFixed(2)}</p></div>
       <strong>S${Number(line.amount).toFixed(2)}</strong>
@@ -57,11 +63,17 @@ export default function ActualCostEditor({ lines, editable, userId, confirmed, b
           : <button type="button" disabled={busy} onClick={() => setDeletingId(line.id)} className="min-h-11 rounded border border-red-300 px-3 font-bold text-red-700">Delete line: {line.description}</button>)}
       </div>}
     </article>)}
-    {!actual.length && <p className="mt-2 text-sm text-slate-500">No actual cost recorded. A genuine zero-cost outcome may be confirmed explicitly.</p>}
+    {!actual.length && (inHouse
+      ? <p className="mt-2 text-sm font-semibold text-teal-900">{confirmed ? "✓ Confirmed: no cost (in-house work, no parts or materials used)." : "No parts or materials recorded: no cost."}</p>
+      : <p className="mt-2 text-sm text-slate-500">No actual cost recorded. A genuine zero-cost outcome may be confirmed explicitly.</p>)}
     {actual.length > 0 && <p className="mt-3 text-right text-sm font-bold">{contractorWork ? "Total of itemised lines" : "Total actual cost"}: {sgd(actualTotal)} <span className="font-normal text-slate-600">({actual.length} line{actual.length === 1 ? "" : "s"})</span></p>}
-    {editable && onSaveMany && <section className="mt-4 rounded border-l-4 border-emerald-600 bg-emerald-50 p-4" aria-labelledby="cost-lines-heading">
-      <h4 id="cost-lines-heading" className="font-bold">Add several lines from the contractor&apos;s quotation</h4>
-      <p className="mt-1 text-sm text-slate-700">Enter each line of the contractor&apos;s (revised) quotation: materials, equipment and services. Amounts are before GST. To change a line already saved, use its Edit button above.</p>
+    {editable && onSaveMany && inHouse && !addingParts && <button type="button" disabled={busy} onClick={() => setAddingParts(true)} className="mt-3 min-h-11 rounded border border-slate-400 bg-white px-4 text-sm font-bold text-slate-800">Record spare parts or materials used (optional)</button>}
+    {editable && onSaveMany && (!inHouse || addingParts) && <section className="mt-4 rounded border-l-4 border-emerald-600 bg-emerald-50 p-4" aria-labelledby="cost-lines-heading">
+      {inHouse
+        ? <><h4 id="cost-lines-heading" className="font-bold">Spare parts or materials used (in-house)</h4>
+          <p className="mt-1 text-sm text-slate-700">Only parts or materials taken from stock for this job, at their stock price before GST. Leave this if none were used. <button type="button" onClick={() => setAddingParts(false)} className="font-bold text-blue-800 underline">None were used</button></p></>
+        : <><h4 id="cost-lines-heading" className="font-bold">Add several lines from the contractor&apos;s quotation</h4>
+          <p className="mt-1 text-sm text-slate-700">Enter each line of the contractor&apos;s (revised) quotation: materials, equipment and services. Amounts are before GST. To change a line already saved, use its Edit button above.</p></>}
       <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[44rem] text-sm">
         <thead><tr className="text-left text-xs uppercase text-slate-600"><th className="p-1">Category</th><th className="p-1">Description</th><th className="p-1">Unit</th><th className="p-1">Qty</th><th className="p-1">Unit rate (S$)</th><th className="p-1 text-right">Amount (S$)</th><th className="p-1"><span className="sr-only">Remove</span></th></tr></thead>
         <tbody>{rows.map((row, index) => <tr key={row.key} className="align-top">
@@ -104,8 +116,8 @@ export default function ActualCostEditor({ lines, editable, userId, confirmed, b
         <button disabled={busy} className="min-h-11 rounded bg-blue-700 px-4 font-bold text-white">{editing ? "Save actual cost change" : "Add Actual Cost"}</button>
         {editing && <button type="button" disabled={busy} onClick={() => setEditingId(null)} className="min-h-11 rounded border bg-white px-4 font-bold">Cancel edit</button>}
       </form>}
-      {confirmed && <p className="mt-3 text-sm text-amber-900">A saved addition or change reopens costing confirmation and records the previous and new values in the audit.</p>}
-      <button type="button" disabled={busy} onClick={() => void onConfirm()} className="mt-3 min-h-11 rounded border border-blue-700 bg-white px-4 font-bold text-blue-700">{confirmed ? "Reconfirm Actual Costing" : "Confirm Actual Costing"}</button>
+      {confirmed && !noCostInHouse && <p className="mt-3 text-sm text-amber-900">A saved addition or change reopens costing confirmation and records the previous and new values in the audit.</p>}
+      <button type="button" disabled={busy} onClick={() => void onConfirm()} className="mt-3 min-h-11 rounded border border-blue-700 bg-white px-4 font-bold text-blue-700">{confirmLabel}</button>
     </>}
   </section>;
 }

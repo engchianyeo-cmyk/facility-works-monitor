@@ -3,7 +3,9 @@
 import { useEffect } from "react";
 
 /** D-58: a page tells the Help panel which Work Order stage it shows (no data leaves the page). */
-export type HelpWorkOrderContext = { id: string; reference: string; status: string; inHouse: boolean; missing?: string[]; checklist?: boolean };
+/** UAT 3 Dec 2026 (owner): "Ollie must learn who he is guiding" — the viewer's part on this Work Order. */
+export type WorkOrderPart = "lead" | "checker" | "approver" | "raiser" | "none";
+export type HelpWorkOrderContext = { id: string; reference: string; status: string; inHouse: boolean; missing?: string[]; checklist?: boolean; part?: WorkOrderPart; lead?: string; checker?: string };
 
 type Listener = (context: HelpWorkOrderContext | null) => void;
 let current: HelpWorkOrderContext | null = null;
@@ -22,11 +24,11 @@ function publish(next: HelpWorkOrderContext | null) {
   for (const listener of listeners) listener(next);
 }
 
-export default function HelpContext({ id, reference, status, inHouse, missing = [], checklist = false }: HelpWorkOrderContext) {
+export default function HelpContext({ id, reference, status, inHouse, missing = [], checklist = false, part, lead, checker }: HelpWorkOrderContext) {
   const missingKey = missing.join("|");
   useEffect(() => {
-    publish({ id, reference, status, inHouse, missing: missingKey ? missingKey.split("|") : [], checklist });
+    publish({ id, reference, status, inHouse, missing: missingKey ? missingKey.split("|") : [], checklist, part, lead, checker });
     return () => publish(null);
-  }, [id, reference, status, inHouse, missingKey, checklist]);
+  }, [id, reference, status, inHouse, missingKey, checklist, part, lead, checker]);
   return null;
 }

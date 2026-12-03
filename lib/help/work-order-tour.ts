@@ -95,6 +95,28 @@ function approverSteps(status: string, inHouse: boolean): TourStep[] {
   }
 }
 
+/** UAT 3 Dec 2026 (owner): David Lim, the Checking Technician, was walked through the Lead Technician's steps. */
+function checkerSteps(status: string, inHouse: boolean, lead?: string): TourStep[] {
+  const who = lead ?? "the Lead Technician";
+  if (status !== "completed") return [
+    { target: T.endorsement, title: "2 · You are the Checking Technician", text: ["reviewed", "closed"].includes(status)
+      ? "You checked and endorsed this job. Nothing more for you."
+      : `${who} does the work and submits Physical Completion. Nothing for you to press until then; you are told when it is ready. Then you check it and endorse it here.` },
+    { target: T.evidence, title: "3 · Look as it goes", text: "You may look at the photos, the job checklist and the work record as they are added." },
+  ];
+  return [
+    { target: T.endorsement, title: "2 · Your turn: check and endorse", text: `${who} has submitted the work. You check it independently, then endorse it in this box. The Approver cannot approve it until you do.` },
+    { target: T.evidence, title: "3 · Check the evidence", text: "Open the After photos and any test report. Do they show the work that was asked, on the right equipment?" },
+    { target: T.checklist, title: "4 · Check the job checklist", text: "Every item recorded; each reading inside its Normal range; any Not OK has a note and, if needed, its own Work Order." },
+    { target: T.cost, title: "5 · Check the record and cost", text: inHouse ? "The work statement, start and end times and labour hours are right. In-house work: the cost is confirmed as no cost (or only the parts used)." : "The work statement, times and labour hours are right, and the final cost matches the approved quotation (or the variation is explained and attached)." },
+    { target: T.endorsement, title: "6 · Endorse as authentic", text: "Tick each check you did, write what you checked (e.g. \"Watched the pump run; readings in range; photos match\"), then press Endorse as authentic. Anything wrong: do not endorse; tell the Lead Technician or the Approver." },
+  ];
+}
+
+function notMineSteps(lead?: string, checker?: string): TourStep[] {
+  return [{ target: T.who, title: "2 · Not your job", text: `You are not named on this job${lead ? ` (Lead Technician: ${lead}${checker ? `; Checking Technician: ${checker}` : ""})` : ""}, so there is nothing for you to press. If you are on duty and it has not started, Take over this job appears.` }];
+}
+
 function otherSteps(status: string): TourStep[] {
   return [
     { target: T.actions, title: "2 · What can be done now", text: status === "submitted" ? "Approvers check the description, location, photo and quotation here, then Approve or Return to Draft with a reason." : "The buttons here are the actions your role can take at this stage. If one you expect is missing, the readiness boxes say what is still needed." },
@@ -102,7 +124,14 @@ function otherSteps(status: string): TourStep[] {
   ];
 }
 
-export function workOrderTour(status: string, role: UserRole | null | undefined, inHouse: boolean, checklist = false): TourStep[] {
+export function workOrderTour(status: string, role: UserRole | null | undefined, inHouse: boolean, checklist = false,
+  job: { part?: "lead" | "checker" | "approver" | "raiser" | "none"; lead?: string; checker?: string } = {}): TourStep[] {
+  if (job.part === "checker") {
+    return [intro, timeline, ...checkerSteps(status, inHouse, job.lead), asset, { target: null, title: "That's it", text: "Ask me any time with the Help button. Ollie's top box on every Work Order says what you do next." }];
+  }
+  if (role === "technician" && job.part === "none" && ["assigned", "in_progress", "completed"].includes(status)) {
+    return [intro, timeline, ...notMineSteps(job.lead, job.checker), asset, { target: null, title: "That's it", text: "Ask me any time with the Help button." }];
+  }
   let middle = role === "technician" ? technicianSteps(status, inHouse)
     : role && ["supervisor", "facility_manager", "approver", "administrator"].includes(role) ? approverSteps(status, inHouse)
     : otherSteps(status);

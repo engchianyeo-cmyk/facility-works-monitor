@@ -20,8 +20,8 @@ describe("Work Order operational stage", () => {
 
   test("is ready only with work, valid labour and active After evidence", () => {
     const result = deriveWorkOrderOperationalStage({ ...recorded, evidence: [{ category: "after", deleted_at: null }] });
-    expect(result.label).toBe("Ready for Administrator Completion");
-    expect(result.nextAction).toBe("Mark Completed");
+    expect(result.label).toBe("Ready to submit Physical Completion");
+    expect(result.nextAction).toBe("Submit Physical Completion");
     expect(result.completion.ready).toBe(true);
   });
 

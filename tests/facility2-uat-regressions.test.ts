@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { didYouMean, searchHelp, starterQuestions } from "@/lib/help/guide-content";
+import { didYouMean, searchHelp, stageAdvice, starterQuestions } from "@/lib/help/guide-content";
 import { workOrderTour } from "@/lib/help/work-order-tour";
 import { asksAboutMyChecker, checkerSummary } from "@/lib/help/checker";
 import { canTakeOver } from "@/lib/work-orders/permissions";
@@ -189,6 +189,7 @@ describe("Ollie's question bank", () => {
     ["Who is my Checking Technician?", "technician", "tech2"],
     ["The duty technician cannot add photos", "technician", "take-over-job"],
     ["The lead technician is not on duty, can the duty technician take over?", "technician", "take-over-job"],
+    ["It is in-house testing, how do I show no pricing is needed?", "technician", "in-house-no-cost"],
     ["Where are the job checklist items not yet recorded?", "technician", "checklist-not-recorded"],
     ["How do I mark the location on the drawing?", "technician", "mark-location"],
     ["A reading is outside the normal range on the checklist", "technician", "checklist-out-of-range"],
@@ -230,3 +231,34 @@ describe("Ollie's question bank", () => {
     for (const role of ["technician", "supervisor", "finance", "initiator"]) expect(starterQuestions(role as never).length).toBeGreaterThan(2);
   });
 });
+
+/** F2-20 (owner, 3 Dec 2026): "Unable to inform that it is in-house testing and checking of the condition of the pumps and so no pricing is needed." */
+describe("F2-20 in-house work says no cost plainly", () => {
+  const editor = read("components/work-orders/actual-cost-editor.tsx");
+  const workspace = read("components/work-orders/release-one-workspace.tsx");
+  it("offers a one-press no-cost confirmation and hides the contractor quotation lines", () => {
+    for (const text of ["Actual Cost — in-house work, no pricing", "Actual Costing: no cost, in-house work", "Record spare parts or materials used (optional)", "Confirmed: no cost (in-house work, no parts or materials used)"]) expect(editor).toContain(text);
+    expect(editor).toContain("(!inHouse || addingParts)");
+    expect(workspace).toContain("inHouse={Boolean(data.order?.in_house_work)}");
+    expect(workspace).toContain("No cost (in-house work) confirmed");
+  });
+});
+
+/** F2-21 (owner, 3 Dec 2026): "Ollie guided all users in the same way irrespective of their work responsibility. Ollie must learn who he is guiding." */
+describe("F2-21 Ollie knows the viewer's part on the Work Order", () => {
+  it("guides the Checking Technician to check and endorse, and the Lead to wait for him", () => {
+    expect(stageAdvice("completed", "technician", true, { part: "checker", lead: "Chandra" })?.advice).toContain("Endorse as authentic");
+    expect(stageAdvice("in_progress", "technician", true, { part: "checker", lead: "Chandra" })?.advice).toContain("Nothing to press yet");
+    expect(stageAdvice("completed", "technician", true, { part: "lead", checker: "David" })?.advice).toContain("David (your Checking Technician)");
+    expect(stageAdvice("in_progress", "technician", true, { part: "none", lead: "Chandra" })?.advice).toContain("You are not named on this job");
+    const tour = workOrderTour("completed", "technician", true, true, { part: "checker", lead: "Chandra" }).map((step) => step.title);
+    expect(tour).toContain("6 · Endorse as authentic");
+    expect(read("components/help/help-context.tsx")).toContain("part?: WorkOrderPart");
+    expect(page).toContain('secondTechnicianId === identity.userId ? "checker"');
+  });
+  it("names the Lead Technician from his record, not stale text, and M53 keeps the stored name in step", () => {
+    expect(page).toContain("let resolvedAssignee = order.assigned_technician_id ? null : safeHumanLabel(order.assigned_to);");
+    expect(read("supabase/migrations/20261212120000_lead_name_follows_technician.sql")).toContain("before update of assigned_technician_id");
+  });
+});
+

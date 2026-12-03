@@ -116,3 +116,4 @@ supabase/migrations/20261208120000_checking_partner.sql
 supabase/migrations/20261209120000_pm_job_titles.sql
 supabase/migrations/20261210120000_reading_ranges_required.sql
 supabase/migrations/20261211120000_duty_technician_takes_not_started_jobs.sql
+supabase/migrations/20261212120000_lead_name_follows_technician.sql

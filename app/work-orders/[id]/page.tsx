@@ -197,7 +197,9 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
     }
   }
 
-  let resolvedAssignee = safeHumanLabel(order.assigned_to);
+  // UAT 3 Dec 2026: after a shift handover the stored "assigned_to" text could still name the previous Technician;
+  // the Lead Technician's own name comes first.
+  let resolvedAssignee = order.assigned_technician_id ? null : safeHumanLabel(order.assigned_to);
   if (!resolvedAssignee && order.assigned_technician_id) {
     resolvedAssignee = technicians.find((item) => item.id === order.assigned_technician_id)?.name ?? null;
     if (!resolvedAssignee) {
@@ -689,7 +691,9 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   return (
     <main className="mx-auto max-w-5xl space-y-8 p-4 sm:p-6 lg:p-8">
       <Link href="/work-orders" className="text-sm font-medium text-blue-700 hover:underline">← All work orders</Link>
-      <HelpContext id={id} reference={order.work_order_number ?? "Work Order"} status={status} inHouse={Boolean(order.in_house_work)} missing={draftMissing.map(String)} checklist={checklist.items.length > 0} />
+      <HelpContext id={id} reference={order.work_order_number ?? "Work Order"} status={status} inHouse={Boolean(order.in_house_work)} missing={draftMissing.map(String)} checklist={checklist.items.length > 0}
+        part={order.assigned_technician_id === identity.userId ? "lead" : secondTechnicianId && secondTechnicianId === identity.userId ? "checker" : ["supervisor", "facility_manager", "approver", "administrator"].includes(identity.role) ? "approver" : order.requested_by === identity.userId ? "raiser" : "none"}
+        lead={resolvedAssignee ?? undefined} checker={secondTechnicianName ?? undefined} />
 
       <WorkOrderDecisionHeader
         reference={order.work_order_number}

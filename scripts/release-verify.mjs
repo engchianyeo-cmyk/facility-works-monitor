@@ -245,6 +245,7 @@ async function main() {
   sql("tests/sql/pm_job_titles.test.sql");
   sql("tests/sql/reading_ranges_required.test.sql");
   sql("tests/sql/duty_takeover.test.sql");
+  sql("tests/sql/lead_name_follows.test.sql");
   const env = {
     ...process.env,
     ...identities,

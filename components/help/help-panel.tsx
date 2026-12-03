@@ -215,7 +215,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
 
   const guide = useMemo(() => guideForPath(pathname), [pathname]);
   const steps = guide ? stepsFor(guide, role) : [];
-  const stage = workOrder ? stageAdvice(workOrder.status, role, workOrder.inHouse) : null;
+  const stage = workOrder ? stageAdvice(workOrder.status, role, workOrder.inHouse, { part: workOrder.part, lead: workOrder.lead, checker: workOrder.checker }) : null;
   const teamList = useMemo(() => teamFaqs(team), [team]);
   const results = useMemo(() => searchHelp(query, role, 5, teamList), [query, role, teamList]);
   const nearest = useMemo(() => (results.length ? [] : didYouMean(query, role, teamList)), [results, query, role, teamList]);
@@ -235,7 +235,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
           </div>
         </div>
       )}
-      {tour && workOrder && <WorkOrderTour steps={workOrderTour(workOrder.status, role, workOrder.inHouse, Boolean(workOrder.checklist))} name={name} onClose={() => setTour(false)} />}
+      {tour && workOrder && <WorkOrderTour steps={workOrderTour(workOrder.status, role, workOrder.inHouse, Boolean(workOrder.checklist), { part: workOrder.part, lead: workOrder.lead, checker: workOrder.checker })} name={name} onClose={() => setTour(false)} />}
       {firstTip && !open && !tour && !remind && (
         <div role="status" className="fixed bottom-20 right-4 z-40 w-72 rounded-2xl border border-violet-300 bg-violet-50 p-3 text-sm shadow-lg print:hidden">
           <p className="font-semibold text-violet-950">First time on a Work Order? I can walk you through this one, step by step.</p>
