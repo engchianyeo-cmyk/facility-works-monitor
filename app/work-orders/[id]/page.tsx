@@ -426,6 +426,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       .find((s) => s.technician_ids.includes(order.assigned_technician_id) && (s.shift_date > duty.shift_date || (s.shift_date === duty.shift_date && s.kind === "night" && duty.shift === "day")));
     leadShift = next ? `on duty ${next.shift_date === today ? (next.kind === "night" ? "tonight" : "today") : dayLabel(next.shift_date)} (${next.kind} shift)` : "not rostered in the next days (specially appointed)";
   }
+  const leadOnDutyNow = Boolean(duty && order.assigned_technician_id && duty.technicians.some((t) => t.id === order.assigned_technician_id));
   const takeOverAllowed = canTakeOver({
     role: identity.role, actorId: identity.userId, status, assignedTechnicianId: order.assigned_technician_id,
     holderRole: holder ? holder.role : "technician", checkingTechnicianId: order.second_technician_id ?? null,
@@ -896,7 +897,11 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
           <p className="mb-4 mt-1 text-sm text-violet-800">The Technician on duty now is recommended; you may choose another Technician of this facility, a contractor or a team. The assigned Technician is told (notice and email) to carry out the Work Order. A new assignment replaces the previous one.</p>
           {assigneeLoadFailed
             ? <LoadFailure message="Assignable personnel could not be loaded. Assignment is temporarily unavailable." />
-            : <WorkOrderAssignment workOrderId={id} technicians={facilityTechnicians.length ? facilityTechnicians : technicians} vendors={vendors} teams={teams} recommendedIds={(duty?.technicians ?? []).map((t) => t.id)} currentTechnicianId={order.assigned_technician_id} reference={order.work_order_number} title={order.title} />}
+            : <WorkOrderAssignment workOrderId={id} technicians={facilityTechnicians.length ? facilityTechnicians : technicians} vendors={vendors} teams={teams} recommendedIds={(duty?.technicians ?? []).map((t) => t.id)} currentTechnicianId={order.assigned_technician_id} reference={order.work_order_number} title={order.title}
+                // Owner, 4 Dec 2026: name the Lead and the Checking Technician, and each recommended Technician's partner.
+                current={{ lead: order.assigned_technician_id ? resolvedAssignee : null, leadNote: order.assigned_technician_id ? (leadOnDutyNow ? "on duty now" : leadShift) : null,
+                  checker: secondTechnicianName, contractor: !order.assigned_technician_id && (order.assigned_vendor_id || order.assigned_team_id) ? resolvedAssignee : null }}
+                partnerOf={Object.fromEntries((duty?.technicians ?? []).flatMap((t) => { const other = (duty?.technicians ?? []).find((x) => x.id !== t.id); return other ? [[t.id, other.name]] : []; }))} />}
         </section>
       )}
 

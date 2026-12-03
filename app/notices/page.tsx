@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentIdentity } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { currentNoticeIds, noticeText, pmModeNoticeText, waitingForReader } from "@/lib/notices";
+import { currentNoticeIds, noticeText, pmModeNoticeText, waitingForReader, PEOPLE_EVENTS, whoLine } from "@/lib/notices";
 import { workOrderStatusLabel } from "@/lib/product-terminology";
 import NoticesList, { type NoticeItem } from "@/components/notices/notices-list";
 import { emailStatusLabel } from "@/lib/notifications/email-rules";
@@ -51,6 +51,9 @@ export default async function MyNoticesPage({ searchParams }: { searchParams: Pr
   const { data: myEndorsements } = orderIds.length && identity.role === "technician"
     ? await supabase.from("work_order_endorsements").select("work_order_id").eq("endorsed_by", identity.userId).eq("stage", "review").in("work_order_id", orderIds)
     : { data: [] };
+  // Owner, 4 Dec 2026: name the Lead and the Checking Technician on assignment notices (names only, via the people directory).
+  const { data: directory } = orderIds.length ? await supabase.rpc("work_order_people_directory") : { data: [] };
+  const nameOf = new Map(((directory ?? []) as Array<{ id: string; display_name: string }>).map((p) => [p.id, p.display_name]));
   const endorsedByMe = new Set((myEndorsements ?? []).map((row) => (row as { work_order_id: string }).work_order_id));
   const orderOf = new Map((orders ?? []).map((row) => [(row as { id: string }).id, row as { id: string; work_order_number: string | null; title: string; status: string; assigned_technician_id: string | null; in_house_work: boolean | null; second_technician_id: string | null; facility_id: string | null }]));
   // D-43 (9 Nov 2026): the most current notices first; superseded and finished ones under Earlier notices.
@@ -85,7 +88,11 @@ export default async function MyNoticesPage({ searchParams }: { searchParams: Pr
     return {
       id: row.id, ids, repeats: ids.length, createdAt: row.created_at, read, emailStatus,
       workOrderId: row.work_order_id, workOrderLabel: order ? `${order.work_order_number ?? ""} ${order.title}`.trim() : "Work Order",
-      text: meaning.text, href: row.work_order_id ? `/work-orders/${row.work_order_id}${meaning.href}` : "",
+      text: order && PEOPLE_EVENTS.includes(row.event_type)
+        ? [meaning.text, whoLine({ leadId: order.assigned_technician_id, lead: order.assigned_technician_id ? nameOf.get(order.assigned_technician_id) ?? null : null,
+            checkerId: order.second_technician_id ?? null, checker: order.second_technician_id ? nameOf.get(order.second_technician_id) ?? null : null }, identity.userId)].filter(Boolean).join(" — ")
+        : meaning.text,
+      href: row.work_order_id ? `/work-orders/${row.work_order_id}${meaning.href}` : "",
       waiting: waitingForReader(order, { id: identity.userId, role: identity.role }, Boolean(row.work_order_id && endorsedByMe.has(row.work_order_id))),
       current: current.has(row.id),
       statusLabel: order ? workOrderStatusLabel(order.status) : null,

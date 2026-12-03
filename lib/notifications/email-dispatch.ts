@@ -24,7 +24,7 @@ async function send(settings: SmtpSettings, to: string, message: EmailMessage) {
 }
 
 async function noticeDetails(admin: Admin, workOrderId: string) {
-  const { data: order } = await admin.from("work_orders").select("id,work_order_number,title,facility_id,assigned_vendor_id,in_house_work").eq("id", workOrderId).maybeSingle();
+  const { data: order } = await admin.from("work_orders").select("id,work_order_number,title,facility_id,assigned_vendor_id,in_house_work,assigned_technician_id,second_technician_id").eq("id", workOrderId).maybeSingle();
   if (!order) return null;
   const [{ data: site }, { data: payment }] = await Promise.all([
     order.facility_id ? admin.from("sites").select("name").eq("id", order.facility_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -32,7 +32,13 @@ async function noticeDetails(admin: Admin, workOrderId: string) {
   ]);
   const vendorId = (payment as { vendor_id?: string } | null)?.vendor_id ?? order.assigned_vendor_id;
   const { data: vendor } = vendorId ? await admin.from("vendors").select("name").eq("id", vendorId).maybeSingle() : { data: null };
-  return { order, facility: (site as { name?: string } | null)?.name ?? null, payment: payment as { invoice_reference: string | null; invoice_amount: number | null; assessed_amount: number | null } | null,
+  // Owner, 4 Dec 2026: the Lead and the Checking Technician by name.
+  const ids = [order.assigned_technician_id, order.second_technician_id].filter(Boolean) as string[];
+  const { data: named } = ids.length ? await admin.from("profiles").select("id,display_name").in("id", ids) : { data: [] };
+  const nameOf = new Map(((named ?? []) as Array<{ id: string; display_name: string | null }>).map((p) => [p.id, p.display_name]));
+  return { order, facility: (site as { name?: string } | null)?.name ?? null,
+    lead: order.assigned_technician_id ? nameOf.get(order.assigned_technician_id) ?? null : null,
+    checker: order.second_technician_id ? nameOf.get(order.second_technician_id) ?? null : null, payment: payment as { invoice_reference: string | null; invoice_amount: number | null; assessed_amount: number | null } | null,
     contractor: (vendor as { name?: string } | null)?.name ?? null };
 }
 
@@ -77,7 +83,8 @@ export async function dispatchPendingEmails(settings: SmtpSettings, admin: Admin
       if (!details) throw new Error("Work Order not found");
       const message = buildNoticeEmail({ event: row.event_type, recipientName: person.display_name, appOrigin: origin, workOrderId: details.order.id, workOrderNumber: details.order.work_order_number,
         title: details.order.title, facility: details.facility, contractor: details.contractor, invoiceReference: details.payment?.invoice_reference, invoiceAmount: details.payment?.invoice_amount,
-        approvedAmount: details.payment?.assessed_amount, inHouse: Boolean((details.order as { in_house_work?: boolean | null }).in_house_work) });
+        approvedAmount: details.payment?.assessed_amount, inHouse: Boolean((details.order as { in_house_work?: boolean | null }).in_house_work),
+        lead: details.lead, checker: details.checker, readerIsLead: details.order.assigned_technician_id === person.id, readerIsChecker: details.order.second_technician_id === person.id });
       const reference = await send(settings, to, message);
       const now = new Date().toISOString();
       await admin.from("notification_outbox").update({ delivery_status: "sent", sent_at: now, result_code: "SENT", provider_reference: reference, attempts: row.attempts + 1, last_error: null, last_error_code: null, updated_at: now }).eq("id", row.id);

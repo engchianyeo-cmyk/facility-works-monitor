@@ -10,7 +10,7 @@ export type NoticeEvent =
 const TEXT: Record<string, { text: string; href: string }> = {
   work_order_submitted_for_approval: { text: "submitted for approval", href: "#execution-title" },
   work_order_approved: { text: "approved — the work can start", href: "#execution-title" },
-  work_order_technician_assigned: { text: "assigned to a Technician", href: "#execution-title" },
+  work_order_technician_assigned: { text: "assigned — the Lead Technician does the work, the Checking Technician checks and endorses it", href: "#execution-title" },
   work_order_emergency_started: { text: "emergency work started without prior approval — to be reviewed afterwards", href: "#execution-title" },
   work_order_returned_to_draft: { text: "returned to Draft for changes", href: "#next-steps" },
   work_order_completed: { text: "approved as Completed", href: "#payment-heading" },
@@ -28,6 +28,17 @@ const TEXT: Record<string, { text: string; href: string }> = {
   // M48 (owner, 1 Dec 2026): the right Technician can always do the work.
   work_order_taken_over: { text: "taken over by a Technician of the facility, who now does the work as Lead Technician", href: "#primary-assignment" },
 };
+
+/** Owner, 4 Dec 2026: "specifically inform who is the Lead Technician and who is the Checking Technician". */
+export const PEOPLE_EVENTS = ["work_order_technician_assigned", "work_order_second_technician_named", "work_order_checking_technician_for_you",
+  "work_order_taken_over", "work_order_handed_over", "work_order_handover_offered", "work_order_approved"];
+
+export function whoLine(people: { leadId: string | null; lead: string | null; checkerId: string | null; checker: string | null }, readerId: string): string | null {
+  if (!people.leadId && !people.checkerId) return null;
+  const lead = people.leadId === readerId ? "You are the Lead Technician (you do the work)" : `Lead Technician (does the work): ${people.lead ?? "not assigned yet"}`;
+  const checker = people.checkerId === readerId ? "you are the Checking Technician (you check and endorse it)" : `Checking Technician (checks and endorses): ${people.checker ?? "not named yet"}`;
+  return `${lead}. ${checker.charAt(0).toUpperCase()}${checker.slice(1)}.`;
+}
 
 export function noticeText(event: string): { text: string; href: string } {
   return TEXT[event] ?? { text: event.replace(/^work_order_/, "").replaceAll("_", " "), href: "" };

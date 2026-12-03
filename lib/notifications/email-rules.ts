@@ -3,7 +3,7 @@
  * Emails go out at once only when the reader must act; information-only notices stay on My notices.
  * Pure functions so they can be tested without a mail server.
  */
-import { noticeText } from "@/lib/notices";
+import { PEOPLE_EVENTS, noticeText } from "@/lib/notices";
 
 const APPROVERS = ["approver", "supervisor", "facility_manager", "administrator"];
 
@@ -76,6 +76,8 @@ export type NoticeEmailInput = {
   event: string; recipientName: string | null; appOrigin: string; workOrderId: string; workOrderNumber: string | null; title: string;
   facility: string | null; contractor?: string | null; invoiceReference?: string | null; invoiceAmount?: number | null; approvedAmount?: number | null;
   inHouse?: boolean;
+  /** Owner, 4 Dec 2026: who leads and who checks, and whether the reader is one of them. */
+  lead?: string | null; checker?: string | null; readerIsLead?: boolean; readerIsChecker?: boolean;
 };
 
 /** Owner, 3 Dec 2026: Finance is told by email that a Work Order is Completed, with what it means for payment. */
@@ -100,10 +102,14 @@ export function buildNoticeEmail(input: NoticeEmailInput): EmailMessage {
   const meaning = noticeText(input.event);
   const number = input.workOrderNumber ?? "Work Order";
   const href = `${input.appOrigin}/work-orders/${input.workOrderId}${meaning.href}`;
-  const subject = `[FMWorks] Action needed: ${number} — ${meaning.text}`;
+  const people = PEOPLE_EVENTS.includes(input.event) && (input.lead || input.checker);
+  const role = input.readerIsLead ? "You are the Lead Technician" : input.readerIsChecker ? "You are the Checking Technician" : null;
+  const subject = people && role ? `[FMWorks] ${role}: ${number} — ${input.title}` : `[FMWorks] Action needed: ${number} — ${meaning.text}`;
   const greeting = `Hello ${input.recipientName?.trim() || "there"},`;
   const what = `${number} ${input.title}: ${meaning.text}.`;
   const rows: Array<[string, string]> = [["Work Order", `${number} ${input.title}`], ["Facility", input.facility ?? "—"]];
+  if (people) rows.push(["Lead Technician (does the work)", `${input.lead ?? "not assigned yet"}${input.readerIsLead ? " — you" : ""}`],
+    ["Checking Technician (checks and endorses)", `${input.checker ?? "not named yet"}${input.readerIsChecker ? " — you" : ""}`]);
   if (input.event === "work_order_invoice_uploaded") {
     rows.push(["Contractor", input.contractor ?? "—"], ["Invoice", `${input.invoiceReference ?? "—"} · ${money(input.invoiceAmount)} before GST`], ["Approved amount", `${money(input.approvedAmount)} before GST`]);
   }

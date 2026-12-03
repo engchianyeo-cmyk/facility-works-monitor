@@ -199,6 +199,10 @@ describe("Ollie's question bank", () => {
     ["Can the app read the equipment off the layout drawings?", "facility_manager", "read-drawings-ai"],
     ["Is Finance informed by email when the work order is completed?", "approver", "finance-told-completed"],
     ["Which work orders have a job checklist?", "technician", "which-jobs-checklist"],
+    ["Why is the smoke exhaust fan work order necessary?", "technician", "why-smoke-exhaust-test"],
+    ["Why do I have to scan a QR code or type the phone number for WhatsApp?", "supervisor", "whatsapp-assign"],
+    ["How is the technician told about his job?", "supervisor", "whatsapp-assign"],
+    ["What does Fire Code 2023 clause 7.4 say about smoke control?", "facility_manager", "why-smoke-exhaust-test"],
     ["Why is there no checklist on this fault work order?", "technician", "which-jobs-checklist"],
     ["Where are the job checklist items not yet recorded?", "technician", "checklist-not-recorded"],
     ["How do I mark the location on the drawing?", "technician", "mark-location"],
@@ -355,3 +359,30 @@ describe("F2-27 every planned maintenance task has a job checklist", () => {
   });
 });
 
+/** F2-28 (owner, 4 Dec 2026): "This assignment did not specifically indicate the assigned Technician ... and also a Checking Technician." */
+describe("F2-28 Who does the work names the Lead and the Checking Technician", () => {
+  it("shows who is assigned now, the partner who will check, and says it after assigning", () => {
+    const panel = read("components/work-orders/work-order-assignment.tsx");
+    for (const text of ['data-testid="assigned-now"', "Lead Technician (does the work):", "Checking Technician (checks and endorses):", "as Lead Technician", "Checking Technician: {partnerOf[t.id]}", "is now the Lead Technician (does the work)"]) expect(panel).toContain(text);
+    expect(page).toContain("partnerOf={Object.fromEntries(");
+  });
+});
+
+/** F2-29 (owner, 4 Dec 2026): WhatsApp after assigning asked for a QR code or the phone number; "hold the whatsapp feature for now". */
+describe("F2-29 WhatsApp on hold; notices and emails name the Lead and the Checking Technician", () => {
+  it("keeps the WhatsApp button off after assigning", () => {
+    expect(read("components/work-orders/work-order-assignment.tsx")).toContain("const WHATSAPP_ON_ASSIGN = false;");
+    expect(read("components/work-orders/whatsapp-tell.tsx")).toContain("https://wa.me/${number}?text=${text}");
+  });
+  it("says who leads and who checks, and which one the reader is", async () => {
+    const { whoLine } = await import("@/lib/notices");
+    expect(whoLine({ leadId: "c", lead: "Chandra", checkerId: "d", checker: "David" }, "c")).toBe("You are the Lead Technician (you do the work). Checking Technician (checks and endorses): David.");
+    expect(whoLine({ leadId: "c", lead: "Chandra", checkerId: "d", checker: "David" }, "d")).toBe("Lead Technician (does the work): Chandra. You are the Checking Technician (you check and endorse it).");
+    const { buildNoticeEmail } = await import("@/lib/notifications/email-rules");
+    const mail = buildNoticeEmail({ event: "work_order_technician_assigned", recipientName: "Hari", appOrigin: "https://x.test", workOrderId: "w", workOrderNumber: "FW-1", title: "Pump run",
+      facility: "Facility 2", lead: "Hari Nair (UAT)", checker: "Ahmad Rahim (UAT)", readerIsLead: true });
+    expect(mail.subject).toBe("[FMWorks] You are the Lead Technician: FW-1 — Pump run");
+    expect(mail.text).toContain("Checking Technician (checks and endorses): Ahmad Rahim (UAT)");
+    expect(read("app/notices/page.tsx")).toContain("whoLine(");
+  });
+});
