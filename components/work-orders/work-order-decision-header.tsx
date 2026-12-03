@@ -15,7 +15,7 @@ type Props = {
   responsibility?: {
     technician: string | null; viewer: string; viewerRole: string; viewerResponsible: boolean; draftToFinish: boolean; waitingFor?: string | null;
     /** Owner, 2 Dec 2026: the Checking Technician, whether the Lead Technician is on this shift, and who is on duty now. */
-    checker?: string | null; workSubmitted?: boolean; leadOnDuty?: boolean | null;
+    checker?: string | null; workSubmitted?: boolean; leadOnDuty?: boolean | null; leadShift?: string | null;
     onDuty?: { shift: string; technicians: string[]; supervisor: string | null } | null;
   };
 };
@@ -132,7 +132,7 @@ export default function WorkOrderDecisionHeader({
               <div className="mt-2 rounded-lg border border-blue-200 bg-white p-3 text-sm" data-testid="work-order-responsibility">
                 <p><span className="font-bold">Lead Technician (does the work):</span> {responsibility.technician ?? "Not yet assigned"}
                   {responsibility.technician && responsibility.leadOnDuty === true && <span className="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-900">on duty now</span>}
-                  {responsibility.technician && responsibility.leadOnDuty === false && <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">not on this shift (specially appointed)</span>}</p>
+                  {responsibility.technician && responsibility.leadOnDuty === false && <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">{responsibility.leadShift ?? "not on this shift (specially appointed)"}</span>}</p>
                 <p className="mt-1"><span className="font-bold">Checking Technician (checks and endorses):</span> {responsibility.checker ?? "Not named yet"}</p>
                 {responsibility.onDuty && (
                   <p className="mt-1" data-testid="on-duty-now"><span className="font-bold">On duty now ({responsibility.onDuty.shift} shift):</span> {responsibility.onDuty.technicians.length ? responsibility.onDuty.technicians.join(" and ") : "no Technician rostered"}{responsibility.onDuty.supervisor ? `; Supervisor ${responsibility.onDuty.supervisor}` : ""}</p>

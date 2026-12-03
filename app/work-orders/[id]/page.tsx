@@ -4,7 +4,7 @@ import JobChecklist from "@/components/work-orders/job-checklist";
 import { loadWorkOrderChecklist } from "@/lib/job-checklist-data";
 import { missingCount } from "@/lib/job-checklist";
 import { runShiftHandover } from "@/lib/roster-handover";
-import { onDuty } from "@/lib/roster";
+import { dayLabel, onDuty, rosterPeriod } from "@/lib/roster";
 import FixedBefore, { type LearningMatch } from "@/components/fault-library/fixed-before";
 import ShareLearning, { type SharedLearning } from "@/components/fault-library/share-learning";
 import { loadAssistantSettings } from "@/lib/assistant/settings";
@@ -415,9 +415,19 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         ? { role: "technician", display_name: rows[0].display_name }
         : { role: "administrator", display_name: order.assigned_to ?? null };
   }
+  // UAT 3 Dec 2026 (owner): say when the Lead Technician is next on duty, instead of calling him "specially appointed".
+  let leadShift: string | null = null;
+  if (duty && order.facility_id && order.assigned_technician_id && !duty.technicians.some((t) => t.id === order.assigned_technician_id)) {
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+    const next = (await rosterPeriod(supabase, order.facility_id, today, 3))
+      .find((s) => s.technician_ids.includes(order.assigned_technician_id) && (s.shift_date > duty.shift_date || (s.shift_date === duty.shift_date && s.kind === "night" && duty.shift === "day")));
+    leadShift = next ? `on duty ${next.shift_date === today ? (next.kind === "night" ? "tonight" : "today") : dayLabel(next.shift_date)} (${next.kind} shift)` : "not rostered in the next days (specially appointed)";
+  }
   const takeOverAllowed = canTakeOver({
     role: identity.role, actorId: identity.userId, status, assignedTechnicianId: order.assigned_technician_id,
     holderRole: holder ? holder.role : "technician", checkingTechnicianId: order.second_technician_id ?? null,
+    started: Boolean(order.started_at), actorOnDuty: Boolean(duty?.technicians.some((t) => t.id === identity.userId)),
+    holderOnDuty: duty ? duty.technicians.some((t) => t.id === order.assigned_technician_id) : undefined,
     contractorOrTeam: Boolean(order.assigned_vendor_id || order.assigned_team_id), facilityMember: fieldFacilityPermission.data === true,
   });
   const heldByManager = Boolean(holder && holder.role !== "technician" && ["approved", "assigned", "in_progress"].includes(status));
@@ -702,6 +712,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
           checker: secondTechnicianName,
           workSubmitted: ["completed", "reviewed", "closed"].includes(status),
           leadOnDuty: duty && order.assigned_technician_id ? duty.technicians.some((t) => t.id === order.assigned_technician_id) : null,
+          leadShift,
           onDuty: duty ? { shift: duty.shift, technicians: duty.technicians.map((t) => t.name), supervisor: duty.supervisor?.name ?? null } : null,
         }}
       />
@@ -855,7 +866,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         </p>
       )}
       {takeOverAllowed && holder && (
-        <TakeOverJob workOrderId={id} holderName={holder.display_name ?? "someone"} holderRole={roleLabel(holder.role)} />
+        <TakeOverJob workOrderId={id} holderName={holder.display_name ?? "someone"} holderRole={holder.role === "technician" ? `Technician, ${leadShift ?? "not on duty now"}; the job has not started` : roleLabel(holder.role)} notTechnician={holder.role !== "technician"} />
       )}
       {heldByManager && !takeOverAllowed && identity.role !== "technician" && (
         <p data-testid="held-by-manager" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

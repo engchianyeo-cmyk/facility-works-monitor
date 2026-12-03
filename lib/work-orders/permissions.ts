@@ -103,15 +103,19 @@ export function canTakeOver(input: {
   checkingTechnicianId?: string | null;
   contractorOrTeam?: boolean;
   facilityMember: boolean;
+  /** M52: the job has not started, the viewer is on duty now and the holding Technician is not. */
+  started?: boolean;
+  actorOnDuty?: boolean;
+  holderOnDuty?: boolean;
 }): boolean {
-  return input.role === "technician"
-    && input.facilityMember
-    && Boolean(input.assignedTechnicianId)
-    && input.assignedTechnicianId !== input.actorId
-    && input.holderRole !== "technician"
-    && input.checkingTechnicianId !== input.actorId
-    && !input.contractorOrTeam
-    && ["approved", "assigned", "in_progress"].includes(input.status);
+  const base = input.role === "technician" && input.facilityMember && Boolean(input.assignedTechnicianId)
+    && input.assignedTechnicianId !== input.actorId && !input.contractorOrTeam;
+  if (!base) return false;
+  if (input.holderRole !== "technician") {
+    return input.checkingTechnicianId !== input.actorId && ["approved", "assigned", "in_progress"].includes(input.status);
+  }
+  // M52 (owner, 3 Dec 2026): the duty Technician takes a job not yet started from a Technician who is not on duty.
+  return !input.started && input.actorOnDuty === true && input.holderOnDuty === false && ["approved", "assigned"].includes(input.status);
 }
 
 export function canRecordWork(context: WorkflowContext): boolean {

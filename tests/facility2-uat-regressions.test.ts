@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { didYouMean, searchHelp } from "@/lib/help/guide-content";
+import { didYouMean, searchHelp, starterQuestions } from "@/lib/help/guide-content";
 import { workOrderTour } from "@/lib/help/work-order-tour";
 import { asksAboutMyChecker, checkerSummary } from "@/lib/help/checker";
 import { canTakeOver } from "@/lib/work-orders/permissions";
@@ -170,5 +170,53 @@ describe("F2-18 every reading has its Normal range", () => {
     const rows = read("scripts/rollout/preview-f2-job-checklists-all-20261202.sql").split("\n").filter((line) => line.startsWith(" ('F2"));
     expect(rows.length).toBeGreaterThan(400);
     expect(rows.filter((line) => /,'[^',]+',null,null,'Normal/.test(line))).toEqual([]);
+  });
+});
+
+/** Owner, 2 Dec 2026: "generate intelligent questions that users may ask" — every one has an answer (top two). */
+describe("Ollie's question bank", () => {
+  const bank: Array<[string, string, string]> = [
+    ["How do I start the work on my job?", "technician", "start-work"],
+    ["Who is my Checking Technician?", "technician", "tech2"],
+    ["The duty technician cannot add photos", "technician", "take-over-job"],
+    ["Where are the job checklist items not yet recorded?", "technician", "checklist-not-recorded"],
+    ["How do I mark the location on the drawing?", "technician", "mark-location"],
+    ["A reading is outside the normal range on the checklist", "technician", "checklist-out-of-range"],
+    ["How do I do the weekly sprinkler pump test?", "technician", "fire-pump-weekly"],
+    ["How do I hand over a job to the next shift?", "technician", "shift-handover"],
+    ["How do I approve the work order?", "supervisor", "approve-work-order"],
+    ["Who should I assign the work order to?", "facility_manager", "assign-recommended"],
+    ["Why does a planned job need approval?", "facility_manager", "planned-job-approval"],
+    ["The work is Submitted for Review. What do I do?", "supervisor", "approve-as-completed"],
+    ["Is my facility ready?", "facility_manager", "facility-ready"],
+    ["How do I teach Ollie an answer?", "facility_manager", "teach-ollie"],
+    ["How many quotations do I need?", "approver", "quotations-how-many"],
+    ["Who is called when an emergency is reported?", "supervisor", "emergency-duty"],
+    ["Finance can't confirm the invoice", "finance", "finance-cant-confirm"],
+    ["The job is Completed but there is no invoice", "finance", "no-payment"],
+    ["The app refuses my invoice number", "finance", "duplicate-reference"],
+    ["How do I raise a new Work Order?", "initiator", "raise-work-order"],
+    ["Something urgent broke. What do I do first?", "initiator", "emergency"],
+    ["Whose turn is it on this Work Order?", "initiator", "who-acts"],
+    ["what is the normal jockey pump cut in pressure", "technician", "fire-pump-weekly"],
+    ["diesel fire pump battery voltage normal", "technician", "fire-pump-weekly"],
+    ["why cant i save the checklist item", "supervisor", "reading-range-required"],
+    ["who is facility 2 supervisor 1", "technician", "staff-names-posts"],
+    ["why do names end with uat", "technician", "staff-names-posts"],
+    ["who approves in facility 2", "supervisor", "planned-job-approval"],
+    ["ollie did not know the answer", "facility_manager", "teach-ollie"],
+    ["discharge pressure too low on checklist", "technician", "checklist-out-of-range"],
+    ["how do i endorse the work", "technician", "endorse-work"],
+    ["the report cannot be uploaded after submission", "technician", "add-report-after-submit"],
+    ["how do i add before photos", "technician", "add-photos"],
+    ["what does weekly mean in the title", "technician", "planned-job-title"],
+    ["how do i set the normal range for a reading", "supervisor", "reading-range-required"],
+    ["who checks my work", "technician", "tech2"],
+  ];
+  it.each(bank)("%s", (question, role, id) => {
+    expect(searchHelp(question, role as never).slice(0, 2).map((f) => f.id)).toContain(id);
+  });
+  it("offers every role questions to try", () => {
+    for (const role of ["technician", "supervisor", "finance", "initiator"]) expect(starterQuestions(role as never).length).toBeGreaterThan(2);
   });
 });

@@ -439,6 +439,12 @@ export const FAQS: readonly Faq[] = [
   { id: "job-checklist", question: "How do I do the job checklist on a planned maintenance Work Order?", answer: "Open the Work Order and scroll to Job checklist (or ask me to walk you through the Work Order). Go item by item: press OK or Not OK; where a reading is asked, enter it and compare it with the Normal range beside it (the box turns amber outside it). Not OK needs a note, and anything that needs more work gets its own Work Order. Pressing OK or Not OK saves the item and its reading straight away (there is no other Save button) and keeps it with the Work Order. Submit physical completion only works once every item is recorded.", keywords: ["job checklist", "checklist", "annual service", "transformer", "insulation test", "oil test", "pm checklist", "tick list", "readings"] },
   { id: "checklist-not-recorded", question: "It says Job checklist: items not yet recorded. Where do I find them and how do I save them?", answer: "Open the Work Order and scroll down to the Job checklist box (green border, below the work steps), or press Go there in the red Action needed box. Press Go to the next item not yet recorded: it jumps to the first item with the amber Not yet recorded tag. For each item type the reading if there is a Reading box, then press OK (or Not OK with a note). That button saves the item and its reading; there is no other Save button, and a typed reading is not kept until you press it. The counter (e.g. 11 of 30 recorded) goes up as you go; Submit Physical Completion appears when every item is recorded.", keywords: ["not yet recorded", "items not yet recorded", "job checklist", "where is the checklist", "action needed", "submit physical completion", "save checklist", "save reading", "record reading", "record the readings", "readings", "save button for the readings", "save the readings", "save button", "how to save", "checklist missing"] },
   { id: "planned-job-title", question: "What do Weekly, Monthly or Annual at the start of a Work Order title mean?", answer: "It is a planned maintenance job. The title says how often it is done, then the equipment and its tag, then the task, e.g. Weekly · Sprinkler pump — electric duty (F2-FP-01) · Run pump 30 min; check pressure, packing, alarms; log it. Open the equipment from the Work Order to see its history and manual. Weekly tasks are normally done on the Daily round > Weekly checks list rather than as a Work Order.", keywords: ["weekly", "monthly", "annual", "quarterly", "planned maintenance", "pm job", "which equipment", "how often", "title", "frequency"] },
+  { id: "planned-job-approval", question: "Why does a planned maintenance job need approval, and who approves it in Facility 2?", answer: "Facility 2's planned maintenance setting makes each planned job wait for a manager's OK before the Technician starts, so the work is planned around the operation. Planned jobs are in-house: no quotation is needed, and the button reads Approve Work (in-house, no quotation). Facility 2's Designated Approver is its Facility Manager; the Supervisors may approve too. Nobody approves a job they raised or are the Lead Technician of. Weekly tasks are not approved one by one: they are on the Weekly checks list.", keywords: ["why approval", "planned job approval", "who approves", "approver facility 2", "approve planned", "no quotation", "in-house approval", "designated approver"] },
+  { id: "reading-range-required", question: "Why can't I save a checklist item with a reading?", answer: "Every reading must have its Normal range, so the Technician can judge OK or Not OK and the record shows what was expected. When you add or change an item with a reading unit (bar, °C, V, %, MΩ …), give the lowest normal value, the highest, or both (e.g. 7.0 to 11.0 bar; 100 MΩ or more). Tick-only items need no range. Take the values from the nameplate, the controller label or the O&M manual. This applies to job checklists and to the Daily round.", keywords: ["range required", "normal range", "cannot save checklist", "reading range", "set range", "limits", "low and high", "every reading", "range"] },
+  { id: "checklist-out-of-range", question: "A reading on the job checklist is outside its Normal range. What do I do?", answer: "Check the reading again (right point, right meter, right units). If it is really outside the range the box turns amber: press Not OK and write what you found and what you did (e.g. discharge 6.2 bar, normal 7.0 to 11.0; pump re-tested). Tell the Supervisor at once if it affects safety (fire pumps, cold rooms, switchboards), and raise a separate Work Order for the repair. Do not press OK for a reading outside the range.", keywords: ["out of range", "outside the range", "outside normal", "abnormal reading", "reading too high", "reading too low", "amber", "job checklist reading"] },
+  { id: "fire-pump-weekly", question: "How do I do the weekly sprinkler pump test, and what readings are normal?", answer: "Tell the Fire Command Centre first and check all three controllers are on Auto. Jockey pump: cut-in 8.0 to 9.0 bar, cut-out 9.0 to 10.0 bar. Open the test valve so the electric duty pump starts by itself (start pressure 7.0 to 8.5 bar); run 30 minutes: suction 0.3 to 2.0 bar, discharge 7.0 to 11.0 bar, current 40 to 100 % of nameplate, glands a slow drip. Diesel pump: fuel 75 to 100 %, batteries 24.0 to 28.8 V, starts by itself at 6.5 to 8.0 bar, discharge 7.0 to 11.0 bar, 1,450 to 1,550 rpm, oil 2.0 to 5.0 bar, coolant 70 to 95 °C, run 30 to 40 minutes. Then valves back, all on Auto, Fire Command Centre told. Record it on the weekly check or the Work Order checklist and attach the signed weekly test report (PDF). Typical values: the controller labels and nameplates come first.", keywords: ["sprinkler pump", "fire pump", "pump test", "weekly pump", "jockey pump", "diesel pump", "pump pressure", "cut-in", "cut-out", "fire pump readings"] },
+  { id: "teach-ollie", question: "Ollie did not know the answer. How do I teach Ollie?", answer: "Ollie keeps every question people ask (with the role and page, not the name). The Facility Manager, a Facility Administrator or the Super-Administrator presses Teach Ollie the answer now under Ollie's reply (or opens Administration > Assistant), writes the answer with a few key words, and saves it. Ollie gives that answer to everyone from then on. Questions Ollie could not answer, or that people marked as not helpful, are listed first there. When nothing fits, Ollie also suggests the nearest answers (Did you mean).", keywords: ["teach ollie", "train ollie", "ollie did not know", "ollie wrong", "add answer", "improve ollie", "ollie learn", "ollie smarter", "did you mean"] },
+  { id: "staff-names-posts", question: "Why do names end in (UAT), with a post such as Facility 2 - Supervisor 1 under them?", answer: "During testing the Facility 2 accounts have made-up names ending (UAT), so they are not confused with real people or with the job roles. The original account name is kept as the post shown under the name on Our team: Technicians 1 to 8 are Ahmad Rahim, Ben Tan, Chandra Kumar, David Lim, Eric Wong, Farid Ismail, Gary Ng and Hari Nair; Supervisors 1 to 4 are Samuel Koh, Siti Rahman, Steven Raj and Sharon Lee. Logins and passwords did not change. The (UAT) people are removed before going live.", keywords: ["uat", "names", "post", "supervisor 1", "technician 1", "facility 2 - supervisor", "facility 2 - technician", "who is", "staff label", "test names"] },
   { id: "add-photos", question: "How do I add photos (Before and After) to a Work Order?", answer: "Open the Work Order and go to Evidence (Field proof). Choose the Category: Before (the fault or site as found), After (the finished work) or Other supporting document (a report or certificate as PDF). Press the file box to take a photo or choose a file (photo, video, voice recording or PDF, up to 50 MB), add a short note and press Add evidence. The Lead Technician adds them while the job is Assigned or In progress (the person preparing a Draft can too). No upload box? You are not the Lead Technician: press Take over this job if it is held by a manager. After Submit physical completion the evidence is locked.", keywords: ["add photo", "add photos", "upload photo", "before photo", "after photo", "picture", "evidence", "attach", "take photo", "video", "voice note", "cannot add photos"] },
   { id: "start-work", question: "How do I start the work on my job?", answer: "Open the Work Order (from My work or the notice). Press Accept assignment if it is shown, then Start work when you begin on site; the start time is recorded and the job becomes In progress. Then add Before photos, do the job checklist if there is one, add After photos, record the work performed and labour hours, and press Submit Physical Completion. The red Action needed box lists anything still missing.", keywords: ["start work", "start the job", "begin", "accept assignment", "accept the job", "in progress", "what do I do first", "my job"], roles: ["technician"] },
   { id: "endorse-work", question: "I am the Checking Technician. How do I endorse the work?", answer: "Open the Work Order when you are told the endorsement is due (Submitted for Review, or before submission if the facility asks for that). Check the work on site, the After photos, the job checklist and the final cost. In the Checking Technician endorsement box tick each check, write a short statement (at least 10 characters) and press Endorse as authentic. Only the named Checking Technician can endorse, never the Lead Technician. Something wrong? Do not endorse; tell the Lead Technician and the Supervisor.", keywords: ["endorse", "endorsement", "checking technician", "check the work", "endorse as authentic", "how to endorse", "checker"], roles: ["technician"] },
@@ -657,6 +663,46 @@ export function didYouMean(query: string, role?: UserRole | null, extra: readonl
     // Two of the question's words must match (one when the question is a single word), so one shared word is not enough.
     return { faq, score: matched >= Math.min(2, terms.length) ? score : 0 };
   }).filter((entry) => entry.score >= 3).sort((a, b) => b.score - a.score).slice(0, limit).map((entry) => entry.faq);
+}
+
+/**
+ * Owner, 2 Dec 2026 ("generate intelligent questions that users may ask"): questions each role is likely to ask,
+ * offered as "Try asking" in Ollie's panel. Each one is answered by a prepared answer (guarded by a test).
+ */
+export const STARTER_QUESTIONS: Record<"technician" | "approver" | "finance" | "other", string[]> = {
+  technician: [
+    "How do I start the work on my job?",
+    "Who is my Checking Technician?",
+    "The duty technician cannot add photos",
+    "Where are the job checklist items not yet recorded?",
+    "How do I mark the location on the drawing?",
+    "A reading is outside the normal range on the checklist",
+    "How do I do the weekly sprinkler pump test?",
+    "How do I hand over a job to the next shift?",
+  ],
+  approver: [
+    "How do I approve the work order?",
+    "Who should I assign the work order to?",
+    "Why does a planned job need approval?",
+    "The work is Submitted for Review. What do I do?",
+    "Is my facility ready?",
+    "How do I teach Ollie an answer?",
+    "How many quotations do I need?",
+    "Who is called when an emergency is reported?",
+  ],
+  finance: [
+    "Finance can't confirm the invoice",
+    "The job is Completed but there is no invoice",
+    "The app refuses my invoice number",
+  ],
+  other: [
+    "How do I raise a new Work Order?",
+    "Something urgent broke. What do I do first?",
+    "Whose turn is it on this Work Order?",
+  ],
+};
+export function starterQuestions(role: UserRole | null | undefined): string[] {
+  return STARTER_QUESTIONS[roleGroup(role)];
 }
 
 export function relatedFaqs(guide: PageGuide | null, role?: UserRole | null): Faq[] {

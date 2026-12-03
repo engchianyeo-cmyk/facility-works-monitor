@@ -9,7 +9,7 @@ import { facilityDrawingSrc } from "@/lib/facility-drawings";
 import WorkOrderTour from "@/components/help/work-order-tour";
 import { asksForGuidance, workOrderTour } from "@/lib/help/work-order-tour";
 import type { UserRole } from "@/lib/auth";
-import { didYouMean, guideForPath, relatedFaqs, searchHelp, stageAdvice, stepsFor, teamFaqs, type Faq, type TeamAnswer } from "@/lib/help/guide-content";
+import { didYouMean, guideForPath, relatedFaqs, searchHelp, starterQuestions, stageAdvice, stepsFor, teamFaqs, type Faq, type TeamAnswer } from "@/lib/help/guide-content";
 import { subscribeHelpContext, type HelpWorkOrderContext } from "@/components/help/help-context";
 import { AssistantAvatar } from "@/components/help/mascot";
 import { canSpeak, playTune, readPrefs, shouldRemind, speak, stopSpeaking, writePrefs, type OlliePrefs } from "@/lib/help/ollie-voice";
@@ -475,6 +475,15 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                   <p className="mt-1 text-slate-800">{stage.advice}</p>
                   {(workOrder.missing ?? []).length > 0 && <p className="mt-1 text-slate-800">Still missing: {(workOrder.missing ?? []).join("; ")}.</p>}
                   <button type="button" onClick={startTour} className="mt-2 rounded-lg bg-violet-700 px-3 py-1.5 text-sm font-semibold text-white">Show me on the page, step by step</button>
+                </div>
+              )}
+              {/* Owner, 2 Dec 2026: questions people in this role often ask. */}
+              {!query.trim() && (
+                <div className="mt-2" data-testid="ollie-try-asking">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Try asking</p>
+                  <div className="mt-1 flex flex-wrap gap-1.5">{starterQuestions(role).map((q) => (
+                    <button key={q} type="button" onClick={() => setQuery(q)} className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-left text-xs font-semibold text-blue-800 hover:bg-blue-100">{q}</button>
+                  ))}</div>
                 </div>
               )}
               {answers.length > 0 && !(asked && guidance && stage) && (
