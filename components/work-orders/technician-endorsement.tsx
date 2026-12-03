@@ -73,6 +73,7 @@ export default function TechnicianEndorsement({ workOrderId, required, canEndors
       ? <>Checking Technician: <strong>{checker}</strong> (the Lead Technician&apos;s partner on the Duty roster, unless the Facility Manager chose another).</>
       : <>Checking Technician: <strong>not named yet</strong>. The Facility Manager, a Supervisor or the Approver names one under Who does the work.</>}</p>
     {required && <p className="mt-2 text-sm font-bold text-amber-900">Endorsement is needed now.</p>}
+    {!required && endorsements.length === 0 && <p className="mt-2 text-sm text-amber-950">Nothing to endorse yet. This box opens for the Checking Technician once the Lead Technician presses Submit Physical Completion; he is then told.</p>}
     {superseded && <p role="alert" className="mt-2 rounded border border-red-200 bg-white p-2 text-sm font-semibold text-red-800">The final cost or variation order changed after the last endorsement, so it no longer counts. Check the changes and endorse again.</p>}
     {finalCost && <div className="mt-3 rounded-lg border border-amber-200 bg-white p-3 text-sm" aria-label="Final cost being endorsed">
       <p className="font-semibold">You are endorsing this final cost</p>

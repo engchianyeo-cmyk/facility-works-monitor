@@ -486,7 +486,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const endorserNames = (stage: "submission" | "review") => [...new Set(endorsements.filter((item) => item.stage === stage).map((item) => item.endorser))].join(", ");
   const endorsingTechnician = endorserNames("review") || endorserNames("submission")
     ? [endorserNames("submission") && `${endorserNames("submission")} (before submission)`, endorserNames("review") && `${endorserNames("review")} (work and final cost)`].filter(Boolean).join("; ")
-    : "Not yet endorsed — any other Technician of this facility";
+    : secondTechnicianName ? `Not yet endorsed — ${secondTechnicianName} (Checking Technician) endorses after the work is submitted` : "Not yet endorsed — any other Technician of this facility";
   const assignmentFields = [
     ["Assigned Technician", assignedTechnicianName ?? resolvedAssignee],
     ["Endorsing Technician", endorsingTechnician],
@@ -943,7 +943,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       </div>
 
       {/* The reviewer's decision comes last, after the costs, evidence and records above. */}
-      {(endorsementRequired || endorsements.length > 0) && <TechnicianEndorsement workOrderId={id} required={endorsementRequired} canEndorse={canEndorse} endorsements={endorsements} stageSetting={endorsementStage} blocked={status === "completed" ? endorsementStatus?.blocked ?? null : null} superseded={Boolean(endorsementStatus?.superseded)} finalCost={status === "completed" ? endorsementStatus?.final_cost ?? null : null} stage={status === "draft" ? "submission" : "review"} inHouse={Boolean(order.in_house_work)} quotations={checkerQuotations} checker={secondTechnicianName} />}
+      {(endorsementRequired || endorsements.length > 0 || (Boolean(secondTechnicianId) && ["assigned", "in_progress", "completed"].includes(status))) && <TechnicianEndorsement workOrderId={id} required={endorsementRequired} canEndorse={canEndorse} endorsements={endorsements} stageSetting={endorsementStage} blocked={status === "completed" ? endorsementStatus?.blocked ?? null : null} superseded={Boolean(endorsementStatus?.superseded)} finalCost={status === "completed" ? endorsementStatus?.final_cost ?? null : null} stage={status === "draft" ? "submission" : "review"} inHouse={Boolean(order.in_house_work)} quotations={checkerQuotations} checker={secondTechnicianName} />}
       <ShareLearning workOrderId={id} canShare={canShareLearning} canHide={canHideLearning} userId={identity.userId} learnings={sharedLearnings} assistantName={assistantSettings.name} />
       {!workStage && actionsEl}
     </main>

@@ -5,7 +5,8 @@ import type { UserRole } from "@/lib/auth";
  * for its current stage and the person's role. Targets are found by element id or by heading text on the page.
  */
 export type TourTarget = { id?: string; text?: string };
-export type TourStep = { target: TourTarget | null; title: string; text: string };
+/** fallback: highlighted when the target is not on the page yet, so the step is still shown (UAT 3 Dec 2026). */
+export type TourStep = { target: TourTarget | null; title: string; text: string; fallback?: TourTarget };
 
 const T = {
   timeline: { text: "Workflow timeline" },
@@ -101,15 +102,16 @@ function checkerSteps(status: string, inHouse: boolean, lead?: string): TourStep
   if (status !== "completed") return [
     { target: T.endorsement, title: "2 · You are the Checking Technician", text: ["reviewed", "closed"].includes(status)
       ? "You checked and endorsed this job. Nothing more for you."
-      : `${who} does the work and submits Physical Completion. Nothing for you to press until then; you are told when it is ready. Then you check it and endorse it here.` },
-    { target: T.evidence, title: "3 · Look as it goes", text: "You may look at the photos, the job checklist and the work record as they are added." },
+      : `${who} does the work and submits Physical Completion. Nothing for you to press until then; you are told when it is ready. Then you check it and endorse it here.`, fallback: T.timeline },
+    { target: T.evidence, title: "3 · Look as it goes", text: "You may look at the photos, the job checklist and the work record as they are added.", fallback: T.timeline },
+    ...(["reviewed", "closed"].includes(status) ? [] : [{ target: T.endorsement, title: "4 · When it is submitted", text: "Open this Work Order again (or ask me \"What should I do now?\"). I will take you through the checks and to the Endorse as authentic button.", fallback: T.timeline }]),
   ];
   return [
-    { target: T.endorsement, title: "2 · Your turn: check and endorse", text: `${who} has submitted the work. You check it independently, then endorse it in this box. The Approver cannot approve it until you do.` },
+    { target: T.endorsement, title: "2 · Your turn: check and endorse", text: `${who} has submitted the work. You check it independently, then endorse it in this box. The Approver cannot approve it until you do.`, fallback: T.timeline },
     { target: T.evidence, title: "3 · Check the evidence", text: "Open the After photos and any test report. Do they show the work that was asked, on the right equipment?" },
-    { target: T.checklist, title: "4 · Check the job checklist", text: "Every item recorded; each reading inside its Normal range; any Not OK has a note and, if needed, its own Work Order." },
+    { target: T.checklist, fallback: T.evidence, title: "4 · Check the job checklist", text: "Every item recorded; each reading inside its Normal range; any Not OK has a note and, if needed, its own Work Order." },
     { target: T.cost, title: "5 · Check the record and cost", text: inHouse ? "The work statement, start and end times and labour hours are right. In-house work: the cost is confirmed as no cost (or only the parts used)." : "The work statement, times and labour hours are right, and the final cost matches the approved quotation (or the variation is explained and attached)." },
-    { target: T.endorsement, title: "6 · Endorse as authentic", text: "Tick each check you did, write what you checked (e.g. \"Watched the pump run; readings in range; photos match\"), then press Endorse as authentic. Anything wrong: do not endorse; tell the Lead Technician or the Approver." },
+    { target: T.endorsement, title: "6 · Endorse as authentic", text: "Tick each check you did, write what you checked (e.g. \"Watched the pump run; readings in range; photos match\"), then press Endorse as authentic. Anything wrong: do not endorse; tell the Lead Technician or the Approver.", fallback: T.timeline },
   ];
 }
 

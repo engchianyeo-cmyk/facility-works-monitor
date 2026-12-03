@@ -20,14 +20,14 @@ function findTarget(target: TourTarget | null): HTMLElement | null {
 
 /** UAT 21 Nov 2026: Ollie's step-by-step walk through the Work Order on screen (highlight + card, phone friendly). */
 export default function WorkOrderTour({ steps, name, onClose }: { steps: TourStep[]; name: string; onClose: () => void }) {
-  const usable = steps.filter((step, index) => !step.target || index === 0 || typeof document === "undefined" || findTarget(step.target));
+  const usable = steps.filter((step, index) => !step.target || index === 0 || typeof document === "undefined" || findTarget(step.target) || (step.fallback && findTarget(step.fallback)));
   const [index, setIndex] = useState(0);
   const lit = useRef<{ el: HTMLElement; outline: string; offset: string } | null>(null);
   const step = usable[Math.min(index, usable.length - 1)];
 
   useEffect(() => {
     if (lit.current) { lit.current.el.style.outline = lit.current.outline; lit.current.el.style.outlineOffset = lit.current.offset; lit.current = null; }
-    const el = findTarget(step?.target ?? null);
+    const el = findTarget(step?.target ?? null) ?? findTarget(step?.fallback ?? null);
     if (el) {
       lit.current = { el, outline: el.style.outline, offset: el.style.outlineOffset };
       el.style.outline = "4px solid #7c3aed";

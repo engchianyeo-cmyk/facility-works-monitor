@@ -262,3 +262,18 @@ describe("F2-21 Ollie knows the viewer's part on the Work Order", () => {
   });
 });
 
+/** F2-22 (owner, 3 Dec 2026 16:35, as Technician 4): "Ollie did not guide him to click on the button to endorse." */
+describe("F2-22 the Checking Technician's steps are never dropped", () => {
+  it("keeps steps whose box is not on the page yet, highlighting the timeline instead", () => {
+    const steps = workOrderTour("in_progress", "technician", true, true, { part: "checker", lead: "Chandra" });
+    expect(steps.filter((step) => step.target?.id === "technician-endorsement").every((step) => step.fallback)).toBe(true);
+    expect(steps.map((step) => step.title)).toContain("4 · When it is submitted");
+    expect(read("components/help/work-order-tour.tsx")).toContain("(step.fallback && findTarget(step.fallback))");
+  });
+  it("shows the named Checking Technician's box before submission and names him in Assignment details", () => {
+    expect(page).toContain('(Boolean(secondTechnicianId) && ["assigned", "in_progress", "completed"].includes(status))) && <TechnicianEndorsement');
+    expect(read("components/work-orders/technician-endorsement.tsx")).toContain("Nothing to endorse yet.");
+    expect(page).toContain("(Checking Technician) endorses after the work is submitted");
+  });
+});
+
