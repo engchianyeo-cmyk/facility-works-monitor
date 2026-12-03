@@ -3,7 +3,8 @@
 -- nameplate full-load current). It becomes "Compressor current (% of full load on the chiller panel)" with the
 -- Normal range 30-100 %, which the chiller panels show directly. The script then LISTS every remaining active
 -- reading, on any facility's Daily round or job checklist, that still has no range, so none is left (it changes none
--- of those). Run after M51. Through the app's own function as the Super-Administrator; audited. Running it twice
+-- of those). 3 Dec 2026: the dry run showed Facility 2 already done and Facility One's two chillers (CH-01, CH-02)
+-- still without a range, so the change now covers every active facility. Run after M51. Through the app's own function as the Super-Administrator; audited. Running it twice
 -- changes nothing more.
 -- Preview only (pvajuywwwpjlikqjnvgv). Check the host in the connection string before running.
 -- Dry run by default:   psql -X -c "set role postgres" -c "set fmworks.rollout_project_ref='pvajuywwwpjlikqjnvgv'" -f this file
@@ -28,14 +29,15 @@ begin
   if current_user <> 'postgres' then raise exception 'Run as postgres (set role postgres)'; end if;
   admin := nullif(current_setting('fmw.admin'), '')::uuid; fac := nullif(current_setting('fmw.fac2'), '')::uuid;
   if admin is null or not public.pilot_account_ready(admin) then raise exception 'Super-Administrator not found or not ready; nothing changed'; end if;
-  if fac is null then raise exception 'No active facility named "Facility 2..."; nothing changed'; end if;
   perform set_config('request.jwt.claims', json_build_object('sub', admin, 'role', 'authenticated')::text, true),
           set_config('request.jwt.claim.sub', admin::text, true), set_config('request.jwt.claim.role', 'authenticated', true);
   for i in select it.* from public.daily_round_items it join public.daily_round_checks c on c.id = it.check_id
-           where c.facility_id = fac and it.active and it.label = 'Compressor current' and it.reading_min is null and it.reading_max is null order by c.position, it.position loop
+           join public.sites s on s.id = c.facility_id
+           where it.active and lower(btrim(it.label)) = 'compressor current' and it.reading_unit is not null
+             and it.reading_min is null and it.reading_max is null order by s.name, c.position, it.position loop
     r := public.save_daily_round_item(i.id, null, 'Compressor current (% of full load on the chiller panel)', '%', i.position, true, 30, 100,
       'Normal 30-100 % of full load (RLA); above 100 % or a big change from yesterday is Not OK');
-    if coalesce((r ->> 'ok')::boolean, false) is not true then raise exception 'Item % not saved, nothing changed: %', i.label, r; end if;
+    if coalesce((r ->> 'ok')::boolean, false) is not true then raise exception 'Item % (check %) not saved, nothing changed: %', i.label, i.check_id, r; end if;
     n := n + 1;
   end loop;
   perform set_config('request.jwt.claims', '', true), set_config('request.jwt.claim.sub', '', true);

@@ -25,6 +25,15 @@ describe("F2-01/02 the right Technician can always do the work", () => {
     expect(canTakeOver({ ...base, facilityMember: false })).toBe(false);
     expect(canTakeOver({ ...base, role: "facility_manager" })).toBe(false);
   });
+  it("F2-19: the duty Technician can take a job not yet started from a Technician who is off duty (M52)", () => {
+    const off = { ...base, status: "approved", holderRole: "technician", assignedTechnicianId: "ahmad", actorId: "chandra", started: false, actorOnDuty: true, holderOnDuty: false };
+    expect(canTakeOver(off)).toBe(true);
+    expect(canTakeOver({ ...off, started: true })).toBe(false);
+    expect(canTakeOver({ ...off, status: "in_progress" })).toBe(false);
+    expect(canTakeOver({ ...off, holderOnDuty: true })).toBe(false);
+    expect(canTakeOver({ ...off, actorOnDuty: false })).toBe(false);
+    expect(canTakeOver({ ...off, contractorOrTeam: true })).toBe(false);
+  });
   it("reads the holder's role from data a Technician can see (not other people's profiles)", () => {
     expect(page).toContain('supabase.rpc("visible_facility_memberships")');
     expect(page).not.toContain('from("profiles").select("role,display_name").eq("id", order.assigned_technician_id)');
@@ -179,6 +188,7 @@ describe("Ollie's question bank", () => {
     ["How do I start the work on my job?", "technician", "start-work"],
     ["Who is my Checking Technician?", "technician", "tech2"],
     ["The duty technician cannot add photos", "technician", "take-over-job"],
+    ["The lead technician is not on duty, can the duty technician take over?", "technician", "take-over-job"],
     ["Where are the job checklist items not yet recorded?", "technician", "checklist-not-recorded"],
     ["How do I mark the location on the drawing?", "technician", "mark-location"],
     ["A reading is outside the normal range on the checklist", "technician", "checklist-out-of-range"],

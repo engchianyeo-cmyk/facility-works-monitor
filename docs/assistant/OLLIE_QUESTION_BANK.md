@@ -41,3 +41,9 @@ whenever a new feature or a new question from UAT comes in; the Facility Manager
 - How do I raise a new Work Order? → raise-work-order
 - Something urgent broke. What do I do first? → emergency
 - Whose turn is it on this Work Order? → who-acts
+
+## Added 3 Dec 2026 (M52)
+
+| Question | Who asks | Ollie's answer |
+|---|---|---|
+| The Lead Technician is not on duty. Can the duty Technician take over? | Technician | take-over-job: yes, if the job has not started; it also moves to the duty Technician by itself at the shift change |
