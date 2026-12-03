@@ -179,7 +179,7 @@ describe("Work Order page tidy-up (27 Oct UAT review)", () => {
   it("uses the lifecycle v2 steps in the Workflow timeline", () => {
     expect(page()).toContain("Checking Technician endorses (work and final cost)");
     // UAT 9 Nov 2026: steps are named as actions, so the NEXT card reads as what has to happen next.
-    for (const label of ["Create the Draft", "Submit for approval", "Approve as Completed", "Upload the contractor invoice", "Close (paid, or no payment due)"]) expect(page()).toContain(`label: "${label}"`);
+    for (const label of ["Create the Draft", "Submit for approval", "Approve as Completed (Finance is emailed)", "Upload the contractor invoice", "Close (paid, or no payment due)"]) expect(page()).toContain(`label: "${label}"`);
     expect(page()).not.toContain('["accepted_at", "Accepted"]');
   });
   it("folds the audit history behind a button, with each entry's details folded too", () => {

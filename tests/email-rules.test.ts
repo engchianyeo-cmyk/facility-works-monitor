@@ -4,9 +4,10 @@ import { buildMime } from "@/lib/notifications/smtp";
 import { buildFinanceReminder, buildNoticeEmail, emailRule, emailStatusLabel, reminderItems, sgtClock, smtpSettings } from "@/lib/notifications/email-rules";
 
 describe("D-42 email rules: email only when the reader must act", () => {
-  it("emails Finance only for an uploaded invoice", () => {
+  it("emails Finance for an uploaded invoice and (owner, 3 Dec 2026) when a Work Order is Completed", () => {
     expect(emailRule("work_order_invoice_uploaded", "finance")).toBe("send");
-    expect(emailRule("work_order_completed", "finance")).toBe("in_app");
+    expect(emailRule("work_order_completed", "finance")).toBe("send");
+    expect(emailRule("work_order_completed", "technician")).toBe("in_app");
     expect(emailRule("work_order_closed", "finance")).toBe("in_app");
   });
   it("emails Technicians and approvers for the steps that wait for them", () => {
@@ -33,6 +34,16 @@ describe("D-42 email rules: email only when the reader must act", () => {
 });
 
 describe("D-42 email content", () => {
+  it("tells Finance a Work Order is Completed, what it means for payment, and links to the Job Completion Report (owner, 3 Dec 2026)", () => {
+    const inHouse = buildNoticeEmail({ event: "work_order_completed", recipientName: "Finance UAT", appOrigin: "https://example.test", workOrderId: "w12",
+      workOrderNumber: "FW-2026-0012", title: "Weekly · Sprinkler pump", facility: "Facility 2", inHouse: true });
+    expect(inHouse.subject).toBe("[FMWorks] Completed: FW-2026-0012 — Weekly · Sprinkler pump");
+    expect(inHouse.text).toContain("No payment due (in-house work)");
+    expect(inHouse.text).toContain("https://example.test/work-orders/w12/report");
+    const contractor = buildNoticeEmail({ event: "work_order_completed", recipientName: null, appOrigin: "https://example.test", workOrderId: "w1",
+      workOrderNumber: "WO-1", title: "Inverter repair", facility: "Facility One", contractor: "Sunvane", approvedAmount: 565, inHouse: false });
+    expect(contractor.text).toContain("S$565.00 before GST, invoice to follow");
+  });
   it("tells Finance which invoice to open and links to the payment section", () => {
     const message = buildNoticeEmail({ event: "work_order_invoice_uploaded", recipientName: "EC Yeo", appOrigin: "https://example.test", workOrderId: "w1",
       workOrderNumber: "WO-TEST-007", title: "Solar Inverter Alarm", facility: "FMWorks UAT Facility", contractor: "Sunvane <UAT>", invoiceReference: "SVS-INV-2026-0544",

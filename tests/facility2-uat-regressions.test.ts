@@ -193,6 +193,13 @@ describe("Ollie's question bank", () => {
     ["It is in-house testing, how do I show no pricing is needed?", "technician", "in-house-no-cost"],
     ["What is the purpose of Duplicate as draft?", "technician", "duplicate-as-draft"],
     ["Where is the full report of this job for management?", "approver", "job-report"],
+    ["How do I set up a new facility so work orders are created automatically?", "facility_manager", "new-facility-setup"],
+    ["What documents does a new facility manager need to prepare?", "facility_manager", "new-facility-documents"],
+    ["How do I prepare the equipment list for upload?", "supervisor", "equipment-schedule"],
+    ["Can the app read the equipment off the layout drawings?", "facility_manager", "read-drawings-ai"],
+    ["Is Finance informed by email when the work order is completed?", "approver", "finance-told-completed"],
+    ["Which work orders have a job checklist?", "technician", "which-jobs-checklist"],
+    ["Why is there no checklist on this fault work order?", "technician", "which-jobs-checklist"],
     ["Where are the job checklist items not yet recorded?", "technician", "checklist-not-recorded"],
     ["How do I mark the location on the drawing?", "technician", "mark-location"],
     ["A reading is outside the normal range on the checklist", "technician", "checklist-out-of-range"],
@@ -308,6 +315,43 @@ describe("F2-24 Job Completion Report", () => {
   it("M54: a duplicate leaves the internal notes behind", () => {
     const m54 = read("supabase/migrations/20261213120000_duplicate_leaves_internal_notes.sql");
     expect(m54).not.toContain("      source_order.internal_notes, actor_name,");
+  });
+});
+
+/** F2-25 (owner, 3 Dec 2026): "Inform the Finance about the completion of this work order via an email ... automate it." */
+describe("F2-25 Finance is emailed when a Work Order is Completed", () => {
+  it("sends the completion notice to Finance by email and shows it on the workflow", () => {
+    expect(read("lib/notifications/email-rules.ts")).toContain('finance: ["work_order_invoice_uploaded", "work_order_completed"]');
+    expect(read("lib/notifications/email-dispatch.ts")).toContain("inHouse: Boolean(");
+    expect(page).toContain("Approve as Completed (Finance is emailed)");
+  });
+});
+
+/** F2-26 (owner, 3 Dec 2026, closed FW-2026-0012 as Supervisor Sharon Lee): "there is no info who is the supervisor who started this work order". */
+describe("F2-26 the header names who raised and approved the job; finished jobs say so", () => {
+  it("shows Raised by, Approved to proceed by and Approved as Completed by, and drops duty tags once finished", () => {
+    const header = read("components/work-orders/work-order-decision-header.tsx");
+    for (const text of ["Raised by:", "Approved to proceed by:", "Approved as Completed by:", "This Work Order is finished: nothing on it can be changed."]) expect(header).toContain(text);
+    expect(header).toContain('const finished = ["reviewed", "closed", "cancelled"].includes(responsibility?.status ?? "");');
+    expect(page).toContain("Maintenance plan${order.source_reference ? ` ${order.source_reference}` : \"\"} (automatic)");
+  });
+});
+
+/** F2-27 (owner, 3 Dec 2026 22:43): "checklist ... for all other work orders for Preventive Maintenance" (D-84). */
+describe("F2-27 every planned maintenance task has a job checklist", () => {
+  it("Readiness shows amber while any active task has none", async () => {
+    const { readinessChecks } = await import("@/lib/facility-readiness");
+    const base = {
+      ok: true, facility_id: "f2", code: "F2", name: "Facility 2", staff: { facility_manager: 1, supervisor: 4, technician: 8, finance: 1 },
+      staff_without_mobile: 0, areas: 110, areas_hidden: 17, areas_with_level: 102, areas_placed: 0, drawings: 14, assets: 73, assets_critical: 22,
+      assets_without_room: 0, assets_with_manual: 0, critical_without_manual: 22, tasks: 85, critical_without_task: 0, tasks_with_checklist: 82,
+      daily_round_enabled: true, round_items: 42, round_readings_without_range: 0, roster: { mode: "automatic", technicians: 8 }, sla_agreements: 1, sla_own: 1,
+      pm_mode: "full_critical", designated_approver: true,
+    } as never;
+    const check = readinessChecks(base).find((c) => c.key === "checklists");
+    expect(check?.light).toBe("amber");
+    expect(check?.detail).toContain("3 active tasks without a job checklist");
+    expect(readinessChecks({ ...(base as object), tasks_with_checklist: 85 } as never).find((c) => c.key === "checklists")?.light).toBe("green");
   });
 });
 

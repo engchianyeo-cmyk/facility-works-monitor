@@ -24,7 +24,7 @@ async function send(settings: SmtpSettings, to: string, message: EmailMessage) {
 }
 
 async function noticeDetails(admin: Admin, workOrderId: string) {
-  const { data: order } = await admin.from("work_orders").select("id,work_order_number,title,facility_id,assigned_vendor_id").eq("id", workOrderId).maybeSingle();
+  const { data: order } = await admin.from("work_orders").select("id,work_order_number,title,facility_id,assigned_vendor_id,in_house_work").eq("id", workOrderId).maybeSingle();
   if (!order) return null;
   const [{ data: site }, { data: payment }] = await Promise.all([
     order.facility_id ? admin.from("sites").select("name").eq("id", order.facility_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -77,7 +77,7 @@ export async function dispatchPendingEmails(settings: SmtpSettings, admin: Admin
       if (!details) throw new Error("Work Order not found");
       const message = buildNoticeEmail({ event: row.event_type, recipientName: person.display_name, appOrigin: origin, workOrderId: details.order.id, workOrderNumber: details.order.work_order_number,
         title: details.order.title, facility: details.facility, contractor: details.contractor, invoiceReference: details.payment?.invoice_reference, invoiceAmount: details.payment?.invoice_amount,
-        approvedAmount: details.payment?.assessed_amount });
+        approvedAmount: details.payment?.assessed_amount, inHouse: Boolean((details.order as { in_house_work?: boolean | null }).in_house_work) });
       const reference = await send(settings, to, message);
       const now = new Date().toISOString();
       await admin.from("notification_outbox").update({ delivery_status: "sent", sent_at: now, result_code: "SENT", provider_reference: reference, attempts: row.attempts + 1, last_error: null, last_error_code: null, updated_at: now }).eq("id", row.id);

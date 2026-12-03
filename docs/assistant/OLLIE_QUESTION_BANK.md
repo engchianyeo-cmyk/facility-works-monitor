@@ -51,3 +51,9 @@ whenever a new feature or a new question from UAT comes in; the Facility Manager
 | (On a Work Order) What should I do now? — as the Checking Technician | Technician | Before submission: wait for the Lead to submit; after: check photos, checklist ranges, record and cost, then Endorse as authentic (walk-through of 6 steps) |
 | What is the purpose of Duplicate as draft? | Anyone | duplicate-as-draft: a new Draft copying title, description, location, equipment; nothing of the original job (photos, results, costs, sign-offs) |
 | Where is the full report of this job for management? | Approver / Manager | job-report: Job Completion Report button on finished Work Orders; print or save as PDF |
+| How do I set up a new facility so Work Orders are created automatically? | Facility Manager | new-facility-setup: the 11 steps in order |
+| What documents does a new Facility Manager need to prepare? | Facility Manager | new-facility-documents: the ten documents |
+| How do I prepare the equipment list for upload? | Supervisor | equipment-schedule |
+| Can the app read the equipment off the layout drawings? | Facility Manager | read-drawings-ai: no (no AI); people prepare the list; a library is planned |
+| Is Finance informed by email when the work order is completed? | Approver | finance-told-completed: yes, automatically at Approve as Completed, with the Job Completion Report link |
+| Which work orders have a job checklist? / Why is there no checklist on this fault work order? | Technician | which-jobs-checklist: every planned maintenance Work Order; ad-hoc ones none (D-84) |

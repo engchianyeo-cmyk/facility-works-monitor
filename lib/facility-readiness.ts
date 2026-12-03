@@ -62,6 +62,16 @@ export function readinessChecks(r: Readiness, canAdminister = false): ReadinessC
     detail: !r.tasks ? "No active maintenance tasks." : `${plural(r.tasks, "active task")}${r.critical_without_task ? `; ${r.critical_without_task} critical equipment without any task` : "; every critical item has one"}. ${r.tasks_with_checklist} with a job checklist.`,
     fix: { label: "Open the Maintenance plan", href: "/maintenance-plan" },
   });
+  // D-84 (owner, 3 Dec 2026): every routine planned maintenance task has a job checklist (ad-hoc Work Orders have none).
+  const withoutChecklist = Math.max(0, (r.tasks ?? 0) - (r.tasks_with_checklist ?? 0));
+  checks.push({
+    key: "checklists", title: "Job checklists on planned maintenance",
+    light: !r.tasks ? "amber" : withoutChecklist ? "amber" : "green",
+    detail: !r.tasks ? "No active maintenance tasks yet." : withoutChecklist
+      ? `${plural(withoutChecklist, "active task")} without a job checklist. Every planned task needs one (each reading with its Normal range); its Work Orders then carry it.`
+      : `Every active task (${r.tasks}) has a job checklist.`,
+    fix: { label: "Open the Maintenance plan (task > Job checklist)", href: "/maintenance-plan" },
+  });
   checks.push({
     key: "manuals", title: "O&M manuals", light: !r.assets_critical ? "green" : r.critical_without_manual ? "amber" : "green",
     detail: r.critical_without_manual ? `${r.critical_without_manual} of ${r.assets_critical} critical items have no O&M manual uploaded.` : "Every critical item has its O&M manual.",

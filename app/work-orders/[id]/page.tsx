@@ -72,7 +72,8 @@ function timelineSteps(order: Record<string, unknown>, endorsedAt: { submission:
   );
   if (["before_review", "both"].includes(endorsementSetting) || order.emergency_work) steps.push({ key: "endorse-review", label: "Checking Technician endorses (work and final cost)", at: endorsedAt.review });
   steps.push(
-    { key: "reviewed", label: "Approve as Completed", at: at(order.reviewed_at) },
+    // Owner, 3 Dec 2026: Finance is emailed automatically at this step.
+    { key: "reviewed", label: "Approve as Completed (Finance is emailed)", at: at(order.reviewed_at) },
   );
   // UAT 7 Nov 2026: a contractor job shows the invoice upload as its own step, so Closed is clearly Finance's payment.
   // UAT 9 Nov 2026: with no contractor payment there is no invoice; the step is the No payment required decision.
@@ -455,6 +456,8 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
     .eq("work_order_id", id)
     .order("created_at", { ascending: false });
   const priorReworkCycles = reworkHistory(activity ?? []);
+  const firstApproval = [...(activity ?? [])].reverse().find((row) => row.to_status === "approved" && row.from_status !== "approved") ?? null;
+  const lastCompletion = (activity ?? []).find((row) => row.to_status === "reviewed" && row.from_status !== "reviewed") ?? null;
   const currentRework = activeReworkContext(String(order.status), activity ?? []);
   // D-11/D-20: the database decides whether the review endorsement is due (it must cover the current final cost
   // and any variation order); readable by the second Technician as well as the reviewers.
@@ -721,6 +724,11 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
           workSubmitted: ["completed", "reviewed", "closed"].includes(status),
           leadOnDuty: duty && order.assigned_technician_id ? duty.technicians.some((t) => t.id === order.assigned_technician_id) : null,
           leadShift,
+          // Owner, 3 Dec 2026: "there is no info who is the supervisor who started this work order".
+          status,
+          raisedBy: order.pm_occurrence_id ? `Maintenance plan${order.source_reference ? ` ${order.source_reference}` : ""} (automatic)` : order.requested_by ? nameById.get(order.requested_by) ?? null : null,
+          approvedBy: firstApproval ? `${firstApproval.actor ?? "—"}, ${formatDateTime(firstApproval.created_at)}` : null,
+          completedBy: lastCompletion ? `${lastCompletion.actor ?? "—"}, ${formatDateTime(lastCompletion.created_at)}` : null,
           onDuty: duty ? { shift: duty.shift, technicians: duty.technicians.map((t) => t.name), supervisor: duty.supervisor?.name ?? null } : null,
         }}
       />

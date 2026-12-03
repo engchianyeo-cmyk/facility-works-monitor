@@ -17,6 +17,8 @@ type Props = {
     /** Owner, 2 Dec 2026: the Checking Technician, whether the Lead Technician is on this shift, and who is on duty now. */
     checker?: string | null; workSubmitted?: boolean; leadOnDuty?: boolean | null; leadShift?: string | null;
     onDuty?: { shift: string; technicians: string[]; supervisor: string | null } | null;
+    /** Owner, 3 Dec 2026: who raised it and who approved it; finished jobs say so instead of duty tags. */
+    raisedBy?: string | null; approvedBy?: string | null; completedBy?: string | null; status?: string;
   };
 };
 
@@ -54,6 +56,7 @@ export default function WorkOrderDecisionHeader({
   responsibility,
 }: Props) {
   const leadException = model.exceptions[0] ?? null;
+  const finished = ["reviewed", "closed", "cancelled"].includes(responsibility?.status ?? "");
   return (
     <section aria-labelledby="work-order-title" className="overflow-hidden rounded-2xl border border-slate-300 bg-slate-50 shadow-sm">
       <header className="bg-slate-950 px-5 py-6 text-white sm:px-7 sm:py-7">
@@ -130,14 +133,19 @@ export default function WorkOrderDecisionHeader({
             )}
             {responsibility && (
               <div className="mt-2 rounded-lg border border-blue-200 bg-white p-3 text-sm" data-testid="work-order-responsibility">
+                {responsibility.raisedBy && <p className="mb-1"><span className="font-bold">Raised by:</span> {responsibility.raisedBy}</p>}
+                {responsibility.approvedBy && <p className="mb-1"><span className="font-bold">Approved to proceed by:</span> {responsibility.approvedBy}</p>}
                 <p><span className="font-bold">Lead Technician (does the work):</span> {responsibility.technician ?? "Not yet assigned"}
-                  {responsibility.technician && responsibility.leadOnDuty === true && <span className="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-900">on duty now</span>}
-                  {responsibility.technician && responsibility.leadOnDuty === false && <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">{responsibility.leadShift ?? "not on this shift (specially appointed)"}</span>}</p>
+                {responsibility.technician && !finished && responsibility.leadOnDuty === true && <span className="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-900">on duty now</span>}
+                  {responsibility.technician && !finished && responsibility.leadOnDuty === false && <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">{responsibility.leadShift ?? "not on this shift (specially appointed)"}</span>}</p>
                 <p className="mt-1"><span className="font-bold">Checking Technician (checks and endorses):</span> {responsibility.checker ?? "Not named yet"}</p>
-                {responsibility.onDuty && (
+                {responsibility.completedBy && <p className="mt-1"><span className="font-bold">Approved as Completed by:</span> {responsibility.completedBy}</p>}
+                {responsibility.onDuty && !finished && (
                   <p className="mt-1" data-testid="on-duty-now"><span className="font-bold">On duty now ({responsibility.onDuty.shift} shift):</span> {responsibility.onDuty.technicians.length ? responsibility.onDuty.technicians.join(" and ") : "no Technician rostered"}{responsibility.onDuty.supervisor ? `; Supervisor ${responsibility.onDuty.supervisor}` : ""}</p>
                 )}
-                <p className="mt-1 text-slate-700">Only the assigned Technician (or the superior who created it, while a Draft) can change the details, evidence, quotation and work record.</p>
+                <p className="mt-1 text-slate-700">{finished
+                  ? "This Work Order is finished: nothing on it can be changed. The full record is in the Job Completion Report."
+                  : "Only the assigned Technician (or the superior who created it, while a Draft) can change the details, evidence, quotation and work record."}</p>
                 {!responsibility.viewerResponsible && <p className="mt-1 text-slate-700">You are signed in as {responsibility.viewer} ({responsibility.viewerRole}).</p>}
               </div>
             )}

@@ -9,7 +9,9 @@ const APPROVERS = ["approver", "supervisor", "facility_manager", "administrator"
 
 /** Events that ask the reader to act, by the reader's role. Everything else is in-app only. */
 export const ACTION_EVENTS: Record<string, string[]> = {
-  finance: ["work_order_invoice_uploaded"],
+  // Owner, 3 Dec 2026: Finance is emailed when a Work Order is approved as Completed (in-house: no payment due;
+  // contractor: the approved amount, invoice to follow), with the Job Completion Report.
+  finance: ["work_order_invoice_uploaded", "work_order_completed"],
   technician: ["work_order_approved", "work_order_technician_assigned", "work_order_returned_to_draft", "work_order_second_technician_named", "work_order_endorsement_due"],
   approver: ["work_order_submitted_for_approval", "work_order_emergency_started", "work_order_endorsed"],
 };
@@ -73,9 +75,28 @@ ${rows.length ? `<table style="width:100%;border-collapse:collapse;margin:8px 0 
 export type NoticeEmailInput = {
   event: string; recipientName: string | null; appOrigin: string; workOrderId: string; workOrderNumber: string | null; title: string;
   facility: string | null; contractor?: string | null; invoiceReference?: string | null; invoiceAmount?: number | null; approvedAmount?: number | null;
+  inHouse?: boolean;
 };
 
+/** Owner, 3 Dec 2026: Finance is told by email that a Work Order is Completed, with what it means for payment. */
+function buildCompletedEmail(input: NoticeEmailInput): EmailMessage {
+  const number = input.workOrderNumber ?? "Work Order";
+  const report = `${input.appOrigin}/work-orders/${input.workOrderId}/report`;
+  const subject = `[FMWorks] Completed: ${number} — ${input.title}`;
+  const greeting = `Hello ${input.recipientName?.trim() || "there"},`;
+  const payment = input.inHouse
+    ? "In-house work: no cost and no payment due. The Work Order is closed."
+    : `Contractor work${input.contractor ? ` by ${input.contractor}` : ""}: approved amount ${money(input.approvedAmount)} before GST. The contractor's invoice follows; you will be emailed when it is uploaded.`;
+  const rows: Array<[string, string]> = [["Work Order", `${number} ${input.title}`], ["Facility", input.facility ?? "—"], ["Status", "Approved as Completed"],
+    ["Payment", input.inHouse ? "No payment due (in-house work)" : `${money(input.approvedAmount)} before GST, invoice to follow`]];
+  const next = `${payment} The Job Completion Report shows who did the work, when, the readings, photos, sign-offs and cost.`;
+  const button = { label: `Open the Job Completion Report`, href: report };
+  const text = [greeting, "", `${number} ${input.title} has been approved as Completed.`, "", ...rows.map(([k, v]) => `${k}: ${v}`), "", next, "", `Report: ${report}`, "", FOOTER].join("\n");
+  return { subject, text, html: layout(`${number} — Completed`, [greeting, next], rows, button) };
+}
+
 export function buildNoticeEmail(input: NoticeEmailInput): EmailMessage {
+  if (input.event === "work_order_completed") return buildCompletedEmail(input);
   const meaning = noticeText(input.event);
   const number = input.workOrderNumber ?? "Work Order";
   const href = `${input.appOrigin}/work-orders/${input.workOrderId}${meaning.href}`;
