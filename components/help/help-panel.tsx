@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FoundArea, FoundPlace, PlaceDrawing } from "@/lib/help/places";
 import { facilityDrawingSrc } from "@/lib/facility-drawings";
 import WorkOrderTour from "@/components/help/work-order-tour";
-import { asksForGuidance, workOrderTour } from "@/lib/help/work-order-tour";
+import { asksForGuidance, workOrderTour, type TourStep } from "@/lib/help/work-order-tour";
 import type { UserRole } from "@/lib/auth";
 import { didYouMean, guideForPath, relatedFaqs, searchHelp, starterQuestions, stageAdvice, stepsFor, teamFaqs, type Faq, type TeamAnswer } from "@/lib/help/guide-content";
 import { subscribeHelpContext, type HelpWorkOrderContext } from "@/components/help/help-context";
@@ -21,6 +21,14 @@ import OllieStop from "@/components/help/ollie-stop";
  * Prepared answers never leave the device. Option A: when the system has the AI assistant switched on, "Ask the AI
  * assistant" sends only the question, the role, the page and the open Work Order's number and status.
  */
+/** Owner, 6 Dec 2026 (F2-40): the walk-through never ends on a bare "That's it"; the last card says what happens next for this person. */
+function withNextStep(steps: TourStep[], advice: string | undefined, todo: Array<{ label: string }> | undefined): TourStep[] {
+  const last = steps[steps.length - 1];
+  if (!last || last.target !== null || steps.length < 2) return steps;
+  const next = todo && todo.length ? `Now: ${todo[0].label}. The blue box Steps to submit shows it with a Do this now button.` : advice;
+  return [...steps.slice(0, -1), { target: null, title: "What happens next", text: `${next ?? "Nothing more for you on this Work Order."} Ask me any time with the Help button.` }];
+}
+
 export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pictureUrl = null }: { role: UserRole | null; aiEnabled?: boolean; name?: string; pictureUrl?: string | null }) {
   const pathname = usePathname() ?? "/";
   const [open, setOpen] = useState(false);
@@ -235,7 +243,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
           </div>
         </div>
       )}
-      {tour && workOrder && <WorkOrderTour steps={workOrderTour(workOrder.status, role, workOrder.inHouse, Boolean(workOrder.checklist), { part: workOrder.part, lead: workOrder.lead, checker: workOrder.checker, todo: workOrder.todo })} name={name} onClose={() => setTour(false)} />}
+      {tour && workOrder && <WorkOrderTour steps={withNextStep(workOrderTour(workOrder.status, role, workOrder.inHouse, Boolean(workOrder.checklist), { part: workOrder.part, lead: workOrder.lead, checker: workOrder.checker, todo: workOrder.todo }), stage?.advice, workOrder.todo)} name={name} onClose={() => setTour(false)} />}
       {firstTip && !open && !tour && !remind && (
         <div role="status" className="fixed bottom-20 right-4 z-40 w-72 rounded-2xl border border-violet-300 bg-violet-50 p-3 text-sm shadow-lg print:hidden">
           <p className="font-semibold text-violet-950">First time on a Work Order? I can walk you through this one, step by step.</p>

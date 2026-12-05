@@ -428,7 +428,7 @@ describe("F2-32 the equipment opens from the Work Order", () => {
   it("shows a clear button and says when no O&M manual is filed", () => {
     expect(page).toContain('data-testid="open-equipment"');
     expect(page).toContain("No O&amp;M manual is filed for this equipment yet.");
-    expect(read("lib/help/work-order-tour.ts")).toContain("Press Open the equipment: history and O&M manual");
+    expect(read("lib/help/work-order-tour.ts")).toContain("Press Open the equipment record (new tab)");
   });
 });
 
@@ -518,5 +518,28 @@ describe("F2-38 one honest next step for each person at each stage", () => {
     expect(workOrderTour("in_progress", "supervisor", true, true, { ...job, part: "approver" }).map((s) => s.title)).not.toContain("Work through the job checklist");
     expect(stageAdvice("in_progress", "technician", true)?.advice).toContain("the same as the blue box Steps to submit");
     expect(read("components/help/help-panel.tsx")).toContain("`Now: ${workOrder.todo![0].label}.");
+  });
+});
+
+/** F2-39 (owner, 5 Dec 2026, as Ben Tan): the equipment page said "Required attention", "No PM Work Orders generated" and
+ *  "Next due: Not scheduled" while FW-2026-0051 was open, and the button promised an O&M manual that is not on that page. */
+describe("F2-39 the equipment page tells a Technician the truth", () => {
+  it("lists the PM Work Orders he can see, words open work as information, and names the button for what it opens", () => {
+    const asset = read("app/assets/[id]/page.tsx");
+    expect(asset).toContain('data-testid="pm-work-seen"');
+    expect(asset).toContain("nothing to do on this page");
+    expect(asset).toContain("formatPmDate(nextPm?.current_due_date??nextPmWorkDue)");
+    expect(page).toContain("Open the equipment record: past Work Orders and history (new tab)");
+    expect(read("lib/help/work-order-tour.ts")).toContain("Any O&M manual filed is listed right here in this box");
+  });
+});
+
+/** F2-40 (owner, 6 Dec 2026): after the equipment step Ollie only said "That's it". */
+describe("F2-40 the walk-through ends with what happens next", () => {
+  it("ends with the person's next step and keeps the Lead's after-submission step", () => {
+    const panel = read("components/help/help-panel.tsx");
+    expect(panel).toContain('title: "What happens next"');
+    expect(panel).toContain("withNextStep(workOrderTour(");
+    expect(workOrderTour("completed", "technician", true, false, { part: "lead" }).find((s) => s.title === "2 · Checking Technician checks")?.fallback).toBeTruthy();
   });
 });

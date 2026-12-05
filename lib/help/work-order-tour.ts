@@ -28,7 +28,7 @@ const intro: TourStep = { target: null, title: "Let's go through this Work Order
 const timeline: TourStep = { target: T.timeline, title: "1 · Where the job is", text: "The Workflow timeline shows every stage. The highlighted card is where the job is now, and it names who acts next. If that's you, the section you must act on is outlined in red." };
 // Owner, 5 Dec 2026 (F2-35): the equipment page is for reference; nothing is updated there for the job, and it opens in a
 // new tab so the Work Order and this walk-through stay open.
-const asset: TourStep = { target: T.asset, title: "The equipment (for reference)", text: "This is the equipment the job is for, with its location. Nothing needs updating on the equipment for this job. Press Open the equipment: history and O&M manual (new tab) ↗ only if you want its past Work Orders or the O&M manual; it opens in a new tab, so this Work Order and I stay here." };
+const asset: TourStep = { target: T.asset, title: "The equipment (for reference)", text: "This is the equipment the job is for, with its location. Nothing needs updating on the equipment for this job. Any O&M manual filed is listed right here in this box (if none is filed, the box says so). Press Open the equipment record (new tab) ↗ only if you want its past Work Orders and history; it opens in a new tab, so this Work Order and I stay here. Nothing needs doing on that page." };
 
 /** Owner, 5 Dec 2026 (F2-35): what Ollie says at each step of the page's "Steps to submit" list. */
 function todoText(label: string, inHouse: boolean): string {
@@ -83,7 +83,8 @@ function technicianSteps(status: string, inHouse: boolean): TourStep[] {
       { target: T.actions, title: "5 · Submit Physical Completion", text: "It turns on only when everything above is done. Until then the red Action needed box lists what is left, each with a Go there link." },
     ];
     case "completed": return [
-      { target: T.tech2, title: "2 · Checking Technician checks", text: "A second Technician checks your work and endorses it. If it is reopened, read the reason, fix it and submit again." },
+      // F2-40: keep this step even when the box is not on the page (it was dropped, leaving only "That's it").
+      { target: T.endorsement, fallback: T.timeline, title: "2 · Checking Technician checks", text: "Your part is done for now. The Checking Technician checks your work and endorses it, then the Approver reviews it. If it is reopened, you are told: read the reason, fix it and submit again." },
     ];
     default: return [
       { target: T.cost, title: "2 · The record", text: "The job is finished. Everything you recorded stays here: photos, times, cost and who did what." },
