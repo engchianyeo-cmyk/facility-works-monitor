@@ -71,6 +71,7 @@ function missingHref(item: string): string | null {
   if (item.startsWith("Job checklist")) return "#job-checklist";
   if (/After photo/.test(item)) return "#work-order-evidence";
   if (/Final Cost|revised quotation/.test(item)) return "#final-cost-heading";
+  if (/Actual costing/.test(item)) return "#actual-cost-heading";
   return null;
 }
 
@@ -115,6 +116,11 @@ export default function WorkOrderActions(props: Props) {
   const workRecordNeeded = props.canRecordWork && !(props.completionReadiness.workRecordReceived && props.completionReadiness.labourHoursRecorded);
   // UAT 5 Nov 2026: while the statement and hours are missing, the form is shown open, with no click needed.
   const workRecordFormOpen = interaction === "record_work" || (workRecordNeeded && interaction === null);
+  // Owner, 4 Dec 2026: one active button at a time. While the work record is not saved (or has unsaved changes),
+  // Save Work Record is the active button and Submit Physical Completion stays greyed out.
+  const workRecordUnsaved = props.canRecordWork && (workRecordNeeded
+    || (workRecordFormOpen && (completionNotes.trim() !== (props.recordedWork ?? "").trim()
+      || actualHours.trim() !== (props.recordedHours === null ? "" : String(props.recordedHours)))));
 
   useEffect(() => {
     if (refreshingFrom === null) return;
@@ -132,8 +138,10 @@ export default function WorkOrderActions(props: Props) {
   );
   const decisionActions = actions.filter(({ action }) => action === "review" || action === "return_for_rework");
   const returnAction = actions.find(({ action }) => action === "return") ?? null;
-  const primary = actions.find(({ action }) => action !== "review" && action !== "return_for_rework" && action !== "return"
+  const primaryOf = () => actions.find(({ action }) => action !== "review" && action !== "return_for_rework" && action !== "return"
     && !(props.formalCompletionAuthority && ["assigned", "in_progress"].includes(props.status) && ["accept", "start", "complete", "submit_physical_completion"].includes(action))) ?? null;
+  const primary = primaryOf();
+  const primaryWaitsForRecord = Boolean(primary && ["complete", "submit_physical_completion"].includes(primary.action) && workRecordUnsaved);
 
   useEffect(() => {
     const update = () => setSubmissionState(navigator.onLine ? "online" : "unavailable");
@@ -417,6 +425,9 @@ export default function WorkOrderActions(props: Props) {
             <p id="submit-missing-title" className="font-black">Action needed before Submit Physical Completion appears here</p>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{props.completionMissing.map((item) => { const href = missingHref(item); return <li key={item}>{href ? <a href={href} className="font-semibold underline">{item} Go there ↓</a> : item}</li>; })}</ul>
             <p className="mt-2 text-xs">The steps panel at the top of the page links to each place.</p>
+            {/* Owner, 5 Dec 2026: Submit is shown but off until every item above is done, so it cannot be pressed too early. */}
+            <button type="button" disabled data-testid="submit-locked" aria-label="Locked until the items above are done" className="mt-3 min-h-12 w-full cursor-not-allowed rounded-xl bg-slate-300 px-5 py-3 text-base font-black text-slate-600">Submit Physical Completion</button>
+            <p className="mt-1 text-xs font-semibold">Turns on when every item above is done.</p>
           </section>
         )}
 
@@ -466,9 +477,11 @@ export default function WorkOrderActions(props: Props) {
           </div>
         ) : primary ? (
           <div>
-            <p className="mb-2 text-xs font-black uppercase tracking-wide text-red-700">Next authorized action — yours to click</p>
+            {primaryWaitsForRecord
+              ? <p className="mb-2 text-xs font-black uppercase tracking-wide text-slate-500" data-testid="submit-after-save">Next: Save Work Record below — then this button turns on</p>
+              : <p className="mb-2 text-xs font-black uppercase tracking-wide text-red-700">Next authorized action — yours to click</p>}
             {/* UAT 30 Oct 2026: the one action waiting for this person is red, matching the other "action needed" highlights. */}
-            <button type="button" disabled={blocked} onClick={() => openAction(primary.action)} className="min-h-12 w-full rounded-xl bg-red-600 px-5 py-3 text-base font-black text-white shadow-sm hover:bg-red-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-300 disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="button" disabled={blocked || primaryWaitsForRecord} onClick={() => openAction(primary.action)} className="min-h-12 w-full rounded-xl disabled:!bg-slate-300 disabled:!text-slate-600 bg-red-600 px-5 py-3 text-base font-black text-white shadow-sm hover:bg-red-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-300 disabled:cursor-not-allowed disabled:opacity-50">
               {busy === primary.action ? "Submitting…" : primary.label}
             </button>
             {returnAction && (

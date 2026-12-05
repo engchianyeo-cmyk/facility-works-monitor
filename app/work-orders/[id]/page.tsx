@@ -22,7 +22,8 @@ import type { RegisterRow } from "@/lib/finance-register";
 import EvidencePanel from "@/components/evidence/evidence-panel";
 import DocumentCorrectionControl from "@/components/work-orders/document-correction-control";
 import TechnicianPicker from "@/components/work-orders/technician-picker";
-import CopiedParties from "@/components/work-orders/copied-parties";
+import CopiedParties, { type CopyGroup } from "@/components/work-orders/copied-parties";
+import { loadFacilityTeams } from "@/lib/facility-team";
 import ActualWorkTimes from "@/components/work-orders/actual-work-times";
 import TechnicianEndorsement, { type Endorsement, type QuotationSummary } from "@/components/work-orders/technician-endorsement";
 import WorkCompletionSteps, { type CompletionStep } from "@/components/work-orders/work-completion-steps";
@@ -263,6 +264,8 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
     !String(order.completion_notes ?? "").trim() ? "Work-performed statement has not been recorded." : null,
     order.actual_labour_hours === null || Number(order.actual_labour_hours) < 0 ? "Valid cumulative labour hours have not been recorded." : null,
     !hasActiveAfterEvidence ? "At least one active After photo or PDF is required." : null,
+    // Owner, 5 Dec 2026 (FW-2026-0051 "Failed - retry required"): Submit stays off until the costing is confirmed.
+    !(order as { actual_costs_confirmed_at?: string | null }).actual_costs_confirmed_at ? "Actual costing not confirmed: in Cost Summary press Confirm Actual Costing (also when there is no cost)." : null,
     quotationPackageRequired && approvedBudget !== null && (!savedFinalCost || savedFinalCost.status === "draft") ? "Final Cost Reconciliation has not been saved (price unchanged, or variation order with the revised quotation)." : null,
     quotationPackageRequired && approvedBudget !== null && savedFinalCost?.variation_order === true && revisedQuotationCount === 0 ? "The contractor's revised quotation for the variation order has not been attached." : null,
   ].filter((item): item is string => Boolean(item));
@@ -426,6 +429,14 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       .find((s) => s.technician_ids.includes(order.assigned_technician_id) && (s.shift_date > duty.shift_date || (s.shift_date === duty.shift_date && s.kind === "night" && duty.shift === "day")));
     leadShift = next ? `on duty ${next.shift_date === today ? (next.kind === "night" ? "tonight" : "today") : dayLabel(next.shift_date)} (${next.kind} shift)` : "not rostered in the next days (specially appointed)";
   }
+  // Owner, 4 Dec 2026: Copied parties lists only this facility's staff, by role (supervisors included), never another facility's.
+  const readyIds = new Set(people.map((p) => p.id));
+  const facilityTeam = copiedEditable && order.facility_id
+    ? (await loadFacilityTeams({ userId: identity.userId, role: identity.role })).teams.find((team) => team.id === order.facility_id) ?? null : null;
+  const copyGroups: CopyGroup[] | null = facilityTeam
+    ? [...facilityTeam.tiers, ...facilityTeam.side].filter((tier) => tier.role !== "finance").map((tier) => ({
+        title: tier.title, people: tier.people.map((p) => ({ id: p.id, name: p.name, role: tier.role, post: p.post ?? null, ready: readyIds.has(p.id) })) }))
+    : null;
   const leadOnDutyNow = Boolean(duty && order.assigned_technician_id && duty.technicians.some((t) => t.id === order.assigned_technician_id));
   const takeOverAllowed = canTakeOver({
     role: identity.role, actorId: identity.userId, status, assignedTechnicianId: order.assigned_technician_id,
@@ -871,7 +882,8 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
           {canSetSecondTechnician(identity.role, status) && <div className="mt-4"><TechnicianPicker which="second" workOrderId={id} technicians={facilityTechnicians} currentId={secondTechnicianId} excludeIds={[order.assigned_technician_id, (order as { requested_by?: string | null }).requested_by]} /></div>}
         </section>
       )}
-      <CopiedParties workOrderId={id} people={people} selected={copiedIds} canEdit={copiedEditable} />
+      <CopiedParties workOrderId={id} people={people} selected={copiedIds} canEdit={copiedEditable} groups={copyGroups}
+        automatic={Object.fromEntries([order.assigned_technician_id ? [order.assigned_technician_id, "Lead Technician"] : null, secondTechnicianId ? [secondTechnicianId, "Checking Technician"] : null].filter((x): x is [string, string] => Boolean(x)))} />
 
       {["approved", "assigned", "in_progress", "completed"].includes(status) && (order.assigned_technician_id === identity.userId || isNamedT2) && (
         <p data-testid="checking-technician-note" className="rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-950">

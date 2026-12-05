@@ -51,7 +51,12 @@ function technicianSteps(status: string, inHouse: boolean): TourStep[] {
     ];
     case "in_progress": return [
       { target: T.evidence, title: "2 · After photos", text: "Add After photos of the finished work. A completed job needs them." },
-      { target: T.actions, title: "3 · Record what you did", text: "Fill in the work performed, start and end times, labour hours and the final cost, then press Submit physical completion." },
+      { target: T.actions, title: "3 · Record what you did", text: "Press Physical Completion, type the work performed statement and the cumulative labour hours, then press Save Work Record. Fill in the actual start and end times too." },
+      // Owner, 5 Dec 2026: the cost is confirmed before Submit, in this order, every time.
+      { target: T.cost, fallback: T.actions, title: "4 · Confirm the cost", text: inHouse
+        ? "In Cost Summary press Confirm Actual Costing: no cost, in-house work. Record spare parts only if any were taken from stock (save the lines first)."
+        : "In Cost Summary save the Final Cost Reconciliation (price unchanged, or the variation with the revised quotation), then press Confirm Actual Costing." },
+      { target: T.actions, title: "5 · Submit Physical Completion", text: "It turns on only when everything above is done. Until then the red Action needed box lists what is left, each with a Go there link." },
     ];
     case "completed": return [
       { target: T.tech2, title: "2 · Checking Technician checks", text: "A second Technician checks your work and endorses it. If it is reopened, read the reason, fix it and submit again." },

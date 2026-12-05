@@ -247,6 +247,7 @@ async function main() {
   sql("tests/sql/duty_takeover.test.sql");
   sql("tests/sql/lead_name_follows.test.sql");
   sql("tests/sql/duplicate_without_notes.test.sql");
+  sql("tests/sql/copied_parties_facility.test.sql");
   const env = {
     ...process.env,
     ...identities,

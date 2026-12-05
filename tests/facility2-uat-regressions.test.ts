@@ -199,6 +199,7 @@ describe("Ollie's question bank", () => {
     ["Can the app read the equipment off the layout drawings?", "facility_manager", "read-drawings-ai"],
     ["Is Finance informed by email when the work order is completed?", "approver", "finance-told-completed"],
     ["Which work orders have a job checklist?", "technician", "which-jobs-checklist"],
+    ["Why is Submit Physical Completion greyed out?", "technician", "submit-greyed"],
     ["Why is the smoke exhaust fan work order necessary?", "technician", "why-smoke-exhaust-test"],
     ["Why do I have to scan a QR code or type the phone number for WhatsApp?", "supervisor", "whatsapp-assign"],
     ["How is the technician told about his job?", "supervisor", "whatsapp-assign"],
@@ -386,3 +387,39 @@ describe("F2-29 WhatsApp on hold; notices and emails name the Lead and the Check
     expect(read("app/notices/page.tsx")).toContain("whoLine(");
   });
 });
+
+/** F2-30 (owner, 4 Dec 2026): "In the Copied Parties, no supervisor names are listed." / "Exclude any staff from Facility One". */
+describe("F2-30 Copied parties lists this facility's staff by role", () => {
+  it("groups the facility's own staff (Supervisors included) and shows who has not signed in yet", () => {
+    const panel = read("components/work-orders/copied-parties.tsx");
+    expect(panel).toContain("Has not signed in yet: can be copied after the first sign-in.");
+    expect(panel).toContain("Only this facility&apos;s staff can be copied.");
+    expect(page).toContain(".teams.find((team) => team.id === order.facility_id)");
+    expect(page).toContain("groups={copyGroups}");
+  });
+  it("M55: only people added are checked, by name; facility staff only; the Lead, Checking Technician and Finance are never removed", () => {
+    const m55 = read("supabase/migrations/20261214120000_copied_parties_facility_and_automatic.sql");
+    expect(m55).toContain("if party = any(coalesce(previous,'{}'::uuid[])) then continue; end if;");
+    expect(m55).toContain("is not on the staff of this Work Order''s facility.");
+    expect(m55).toContain("c.profile_id is distinct from w.second_technician_id");
+    expect(read("components/work-orders/copied-parties.tsx")).toContain("Copied automatically ({automatic[person.id]})");
+  });
+});
+
+/** F2-31 (owner, 4 Dec 2026): Save Work Record and Submit Physical Completion were both active; "one active button at a time". */
+describe("F2-31 one active button: save first, then submit", () => {
+  it("greys out Submit Physical Completion until the work record is saved, and Confirm Actual Costing while lines are unsaved", () => {
+    const actions = read("components/work-orders/work-order-actions.tsx");
+    expect(actions).toContain("disabled={blocked || primaryWaitsForRecord}");
+    expect(actions).toContain("Next: Save Work Record below — then this button turns on");
+    const costs = read("components/work-orders/actual-cost-editor.tsx");
+    expect(costs).toContain("disabled={busy || rowsTyped}");
+    expect(page).toContain("Actual costing not confirmed: in Cost Summary press Confirm Actual Costing (also when there is no cost).");
+    expect(actions).toContain('if (/Actual costing/.test(item)) return "#actual-cost-heading";');
+    expect(actions).toContain('data-testid="submit-locked"');
+    const titles = workOrderTour("in_progress", "technician", true, false).map((step) => step.title);
+    expect(titles).toEqual(expect.arrayContaining(["3 · Record what you did", "4 · Confirm the cost", "5 · Submit Physical Completion"]));
+    expect(stageAdvice("in_progress", "technician", true)?.advice).toContain("Submit Physical Completion, which turns on only when 1 to 5 are done");
+  });
+});
+

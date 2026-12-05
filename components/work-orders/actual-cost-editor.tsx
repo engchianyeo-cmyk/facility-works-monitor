@@ -34,6 +34,8 @@ export default function ActualCostEditor({ lines, editable, userId, confirmed, b
   const [nextKey, setNextKey] = useState(2);
   const rowAmount = (row: DraftRow) => (Number(row.quantity) || 0) * (Number(row.unit_rate) || 0);
   const rowsTotal = rows.reduce((sum, row) => sum + rowAmount(row), 0);
+  // Owner, 4 Dec 2026: lines typed but not saved keep Confirm greyed out, so only one button is active at a time.
+  const rowsTyped = rows.some((row) => row.description.trim() !== "" || row.unit.trim() !== "" || row.unit_rate !== "");
   const rowsReady = rows.length > 0 && rows.every((row) => row.description.trim() && row.unit.trim() && Number(row.quantity) >= 0 && row.unit_rate !== "" && Number(row.unit_rate) >= 0);
   const setRow = (key: number, change: Partial<DraftRow>) => setRows((current) => current.map((row) => row.key === key ? { ...row, ...change } : row));
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -117,7 +119,8 @@ export default function ActualCostEditor({ lines, editable, userId, confirmed, b
         {editing && <button type="button" disabled={busy} onClick={() => setEditingId(null)} className="min-h-11 rounded border bg-white px-4 font-bold">Cancel edit</button>}
       </form>}
       {confirmed && !noCostInHouse && <p className="mt-3 text-sm text-amber-900">A saved addition or change reopens costing confirmation and records the previous and new values in the audit.</p>}
-      <button type="button" disabled={busy} onClick={() => void onConfirm()} className="mt-3 min-h-11 rounded border border-blue-700 bg-white px-4 font-bold text-blue-700">{confirmLabel}</button>
+      {rowsTyped && <p className="mt-3 text-sm font-semibold text-slate-600" data-testid="confirm-after-save">Save the cost lines first (or remove them) — then {confirmLabel} turns on.</p>}
+      <button type="button" disabled={busy || rowsTyped} onClick={() => void onConfirm()} className="mt-3 min-h-11 rounded border border-blue-700 bg-white px-4 font-bold text-blue-700 disabled:border-slate-300 disabled:text-slate-400">{confirmLabel}</button>
     </>}
   </section>;
 }
