@@ -470,6 +470,26 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const priorReworkCycles = reworkHistory(activity ?? []);
   const firstApproval = [...(activity ?? [])].reverse().find((row) => row.to_status === "approved" && row.from_status !== "approved") ?? null;
   const lastCompletion = (activity ?? []).find((row) => row.to_status === "reviewed" && row.from_status !== "reviewed") ?? null;
+  // Owner, 5 Dec 2026 (F2-33): the timeline records what actually happened, by whom; a cancelled Work Order says so plainly.
+  const isCancelledJob = status === "cancelled";
+  const cancelledAt = (order as { cancelled_at?: string | null }).cancelled_at ?? null;
+  const cancellationReason = (order as { cancellation_reason?: string | null }).cancellation_reason ?? null;
+  const cancelEntry = (activity ?? []).find((row) => row.to_status === "cancelled") ?? null;
+  const submitEntry = [...(activity ?? [])].reverse().find((row) => row.to_status === "submitted" && row.from_status !== "submitted") ?? null;
+  const doneByFor = (key: string): { label: string; name: string } | null => {
+    const requester = (order as { requested_by?: string | null }).requested_by;
+    if (key === "created") return order.pm_occurrence_id ? { label: "Raised by", name: "Maintenance plan (automatic)" } : requester && nameById.get(requester) ? { label: "Raised by", name: nameById.get(requester)! } : null;
+    if (key === "submitted") return submitEntry?.actor ? { label: "Submitted by", name: submitEntry.actor } : null;
+    if (key === "approved") return firstApproval?.actor ? { label: "Approved by", name: firstApproval.actor } : null;
+    if (key === "reviewed") return lastCompletion?.actor ? { label: "Approved as Completed by", name: lastCompletion.actor } : null;
+    return null;
+  };
+  // Done steps first, then the cancellation, then the steps never reached.
+  const timelineView = timeline.map((step, index) => ({ step, index }));
+  if (isCancelledJob) timelineView.sort((a, b) => {
+    const rank = (x: { step: { key: string; at: string | null } }) => x.step.key === "cancelled" ? 1 : x.step.at ? 0 : 2;
+    return rank(a) - rank(b) || a.index - b.index;
+  });
   const currentRework = activeReworkContext(String(order.status), activity ?? []);
   // D-11/D-20: the database decides whether the review endorsement is due (it must cover the current final cost
   // and any variation order); readable by the second Technician as well as the reviewers.
@@ -760,16 +780,30 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
             ? <a href={nextResponsibility.href} className="min-h-11 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-black text-white">Go to {nextResponsibility.section} →</a>
             : <p className="max-w-xs text-sm text-amber-900">Nothing for you to do on this step. When it is your turn, this box turns red with a link.</p>}
         </div>}
+        {/* Owner, 5 Dec 2026 (F2-33): a cancelled Work Order shows what actually happened: the steps done (and by whom),
+            the cancellation (by whom, when, why), and the steps that were never reached, greyed out with no one named. */}
+        {isCancelledJob && <p role="note" data-testid="timeline-cancelled-note" className="mb-4 rounded-lg border-2 border-red-300 bg-red-50 p-3 text-sm text-red-950"><span className="font-black">This Work Order was cancelled{cancelledAt ? ` on ${formatDateTime(cancelledAt)}` : ""}{cancelEntry?.actor ? ` by ${cancelEntry.actor}` : ""}.</span> The steps after the cancellation were never reached and nobody is responsible for them.</p>}
         <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {timeline.map((step, index) => {
+          {timelineView.map(({ step, index }) => {
             const passedOver = stepPassedOver(timeline, index, status);
-            const who = step.key === "cancelled" || passedOver ? null : pointToOutstanding(step.key, responsibilityFor(step.key as TimelineStepKey, responsibilityContext));
+            const notReached = isCancelledJob && !step.at && step.key !== "cancelled";
+            const doneBy = step.at ? doneByFor(step.key) : null;
+            const who = step.key === "cancelled" || passedOver || notReached || doneBy ? null : pointToOutstanding(step.key, responsibilityFor(step.key as TimelineStepKey, responsibilityContext));
             const isNext = step.key === nextKey;
+            if (step.key === "cancelled") return (
+              <li key={step.key} data-testid="timeline-cancelled" className="rounded-lg border-2 border-red-600 bg-red-50 p-3 text-sm">
+                <p className="font-semibold text-red-900">Cancelled</p>
+                <p className="mt-1 text-xs text-red-800">{step.at ? formatDateTime(step.at) : "—"}</p>
+                <p className="mt-1 text-xs text-slate-700"><span className="font-semibold">Cancelled by:</span> {cancelEntry?.actor ?? "not recorded"}</p>
+                <p className="mt-1 text-xs text-slate-700"><span className="font-semibold">Reason:</span> {cancellationReason ?? "not recorded"}</p>
+              </li>
+            );
             return (
-              <li key={step.key} className={`rounded-lg border p-3 text-sm ${step.at ? "border-emerald-200 bg-emerald-50" : isNext ? "border-2 border-red-600 bg-white" : "border-slate-200 bg-slate-50"}`}>
+              <li key={step.key} className={`rounded-lg border p-3 text-sm ${step.at ? "border-emerald-200 bg-emerald-50" : notReached ? "border-dashed border-slate-300 bg-white text-slate-400" : isNext ? "border-2 border-red-600 bg-white" : "border-slate-200 bg-slate-50"}`}>
                 {isNext && <p className="mb-1 inline-block rounded bg-red-600 px-2 py-0.5 text-[11px] font-black uppercase tracking-wide text-white">Next</p>}
                 <p className="font-semibold">{step.label}</p>
-                <p className="mt-1 text-xs text-slate-500">{step.at ? `Done · ${formatDateTime(step.at)}` : passedOver ? "Not recorded (passed over before the approval; can no longer be added)" : "Pending"}</p>
+                <p className={`mt-1 text-xs ${notReached ? "text-slate-400" : "text-slate-500"}`}>{step.at ? `Done · ${formatDateTime(step.at)}` : notReached ? "Not reached: the Work Order was cancelled" : passedOver ? "Not recorded (passed over before the approval; can no longer be added)" : "Pending"}</p>
+                {doneBy && <p className="mt-1 text-xs text-slate-700"><span className="font-semibold">{doneBy.label}:</span> {doneBy.name}</p>}
                 {who && who.role !== "System" && <p className="mt-1 text-xs text-slate-700"><span className="font-semibold">{who.role}:</span> {who.who}</p>}
                 {isNext && who?.viewerIsResponsible && <a href={who.href} className="mt-2 inline-block text-xs font-bold text-red-700 underline">Do this now →</a>}
               </li>
@@ -777,9 +811,9 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
           })}
         </ol>
         <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
-          <div className="rounded-lg border border-slate-200 p-3"><dt className="font-semibold">Work duration (actual start → end, entered by the Technician)</dt><dd className="mt-1 text-slate-700">{formatDuration(actualTimes.started, actualTimes.ended) ?? (["reviewed", "closed"].includes(status) ? "Not recorded" : "Not yet entered")}</dd></div>
-          <div className="rounded-lg border border-slate-200 p-3"><dt className="font-semibold">Labour hours recorded</dt><dd className="mt-1 text-slate-700">{order.actual_labour_hours === null || order.actual_labour_hours === undefined ? "Not yet recorded" : `${order.actual_labour_hours} h`}</dd></div>
-          <div className="rounded-lg border border-slate-200 p-3"><dt className="font-semibold">Overall (created → closed)</dt><dd className="mt-1 text-slate-700">{formatDuration(order.created_at, order.closed_at) ?? "Open"}</dd></div>
+          <div className="rounded-lg border border-slate-200 p-3"><dt className="font-semibold">Work duration (actual start → end, entered by the Technician)</dt><dd className="mt-1 text-slate-700">{formatDuration(actualTimes.started, actualTimes.ended) ?? (isCancelledJob ? "None: cancelled before the work was recorded" : ["reviewed", "closed"].includes(status) ? "Not recorded" : "Not yet entered")}</dd></div>
+          <div className="rounded-lg border border-slate-200 p-3"><dt className="font-semibold">Labour hours recorded</dt><dd className="mt-1 text-slate-700">{order.actual_labour_hours === null || order.actual_labour_hours === undefined ? (isCancelledJob ? "None: cancelled before any labour was recorded" : "Not yet recorded") : `${order.actual_labour_hours} h`}</dd></div>
+          <div className="rounded-lg border border-slate-200 p-3"><dt className="font-semibold">{isCancelledJob ? "Overall (created → cancelled)" : "Overall (created → closed)"}</dt><dd className="mt-1 text-slate-700" data-testid="timeline-overall">{isCancelledJob ? `Cancelled ${formatDuration(order.created_at, cancelledAt) ?? ""} after it was created` : formatDuration(order.created_at, order.closed_at) ?? "Open"}</dd></div>
         </dl>
       </section>
 
@@ -811,7 +845,10 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       {!workStage && showActualTimes && <ActualWorkTimes workOrderId={id} startedAt={actualTimes.started} endedAt={actualTimes.ended} canEdit={actualTimesEditable} />}
 
       <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-black uppercase tracking-widest text-emerald-800">Physical Asset</p>{assetLabel ? order.asset ? <Link href={`/assets/${order.asset_id}`} className="mt-1 inline-block text-lg font-black text-emerald-950 hover:underline">{assetLabel}</Link> : <p className="mt-1 text-lg font-black text-amber-900">Asset unavailable</p> : <p className="mt-1 text-lg font-black text-slate-700">No Asset linked</p>}<p className="mt-1 text-sm text-emerald-800">The Work Order location remains its historical operational snapshot.</p></div>{order.asset && <div className="text-right text-sm"><p className="font-bold">{order.asset.system?.name ?? "Engineering System: Not configured"}</p><p>{order.asset.location}</p><p>{operationalLabel(order.asset.lifecycle_status)} · {operationalLabel(order.asset.criticality)}</p></div>}</div>
+        <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-black uppercase tracking-widest text-emerald-800">Physical Asset</p>{assetLabel ? order.asset ? <Link href={`/assets/${order.asset_id}`} className="mt-1 inline-block text-lg font-black text-emerald-950 hover:underline">{assetLabel}</Link> : <p className="mt-1 text-lg font-black text-amber-900">Asset unavailable</p> : <p className="mt-1 text-lg font-black text-slate-700">No Asset linked</p>}<p className="mt-1 text-sm text-emerald-800">The Work Order location remains its historical operational snapshot.</p>
+          {/* Owner, 5 Dec 2026: "how to open it to see its history and the O&M manual" — a clear button, not just the name. */}
+          {order.asset && <Link href={`/assets/${order.asset_id}`} data-testid="open-equipment" className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-emerald-700 bg-white px-4 text-sm font-bold text-emerald-900 hover:bg-emerald-100">Open the equipment: history and O&amp;M manual →</Link>}</div>{order.asset && <div className="text-right text-sm"><p className="font-bold">{order.asset.system?.name ?? "Engineering System: Not configured"}</p><p>{order.asset.location}</p><p>{operationalLabel(order.asset.lifecycle_status)} · {operationalLabel(order.asset.criticality)}</p></div>}</div>
+        {order.asset && (assetDocuments ?? []).length === 0 && <p className="mt-4 border-t border-emerald-200 pt-4 text-sm text-emerald-900" data-testid="no-om-manual">No O&amp;M manual is filed for this equipment yet. A Supervisor or the Facility Manager uploads it: Maintenance plan › the task › Upload O&amp;M manual (PDF).</p>}
         {(assetDocuments ?? []).length > 0 && <div className="mt-4 border-t border-emerald-200 pt-4"><p className="text-xs font-black uppercase tracking-widest text-emerald-800">O&amp;M manual and documents</p><ul className="mt-1 space-y-1">{(assetDocuments ?? []).map(d => <li key={d.id}><a href={`/api/asset-documents/${d.id}/file`} target="_blank" rel="noopener" className="text-sm font-bold text-emerald-950 underline">{d.title}</a></li>)}</ul></div>}
         {assetLinkAllowed && <div className="mt-4 border-t border-emerald-200 pt-4"><AssetLinkControl parent="work-orders" parentId={id} assets={assetOptions} currentAssetId={order.asset_id} unavailable={Boolean(order.asset_id && !order.asset)} /></div>}
       </section>

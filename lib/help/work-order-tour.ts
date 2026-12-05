@@ -26,7 +26,7 @@ const T = {
 
 const intro: TourStep = { target: null, title: "Let's go through this Work Order", text: "I'll show you each part of the page you need, one at a time, and what to do there. Press Next to move on; you can stop at any time." };
 const timeline: TourStep = { target: T.timeline, title: "1 · Where the job is", text: "The Workflow timeline shows every stage. The highlighted card is where the job is now, and it names who acts next. If that's you, the section you must act on is outlined in red." };
-const asset: TourStep = { target: T.asset, title: "The equipment", text: "This is the equipment the job is for, with its location and how critical it is. Open it to see its history and the O&M manual." };
+const asset: TourStep = { target: T.asset, title: "The equipment", text: "This is the equipment the job is for, with its location and how critical it is. Press Open the equipment: history and O&M manual to see its past Work Orders and readings; any O&M manual filed is listed in this box (if none is filed yet, the box says so)." };
 
 /** M44 (owner, 1 Dec 2026): planned maintenance with a job checklist — the walk-through takes the Technician through it. */
 const checklistStep: TourStep = { target: T.checklist, title: "Work through the job checklist", text: "This job has a checklist (e.g. the annual transformer service). Go through it item by item and press OK or Not OK for each; enter the reading where asked and compare it with the Normal range. Not OK needs a note, and anything needing more work gets its own Work Order. Physical completion can be submitted only when every item is recorded." };

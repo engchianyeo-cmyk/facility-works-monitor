@@ -423,3 +423,28 @@ describe("F2-31 one active button: save first, then submit", () => {
   });
 });
 
+/** F2-32 (owner, 5 Dec 2026): Ollie said "Open it to see its history and the O&M manual" but nothing looked clickable. */
+describe("F2-32 the equipment opens from the Work Order", () => {
+  it("shows a clear button and says when no O&M manual is filed", () => {
+    expect(page).toContain('data-testid="open-equipment"');
+    expect(page).toContain("No O&amp;M manual is filed for this equipment yet.");
+    expect(read("lib/help/work-order-tour.ts")).toContain("Press Open the equipment: history and O&M manual");
+  });
+});
+
+
+/** F2-33 (owner, 5 Dec 2026): a cancelled Work Order's timeline still showed later steps as Pending, named the creator
+ *  "Lead Technician" and said Overall "Open". The timeline must record only what actually happened. */
+describe("F2-33 the timeline of a cancelled Work Order tells the truth", () => {
+  it("shows who did each step, the cancellation, and the steps never reached", () => {
+    expect(page).toContain('data-testid="timeline-cancelled"');
+    expect(page).toContain("Not reached: the Work Order was cancelled");
+    expect(page).toContain('"Overall (created → cancelled)"');
+    expect(page).toContain('label: "Submitted by"');
+    expect(page).toContain("Cancelled by:");
+    const responsibility = read("lib/work-orders/timeline-responsibility.ts");
+    expect(responsibility).toContain('role: "Raised by"');
+    expect(responsibility).not.toContain("(creator) — no Technician assigned yet");
+    expect(read("lib/help/guide-content.ts")).toContain('id: "cancelled-timeline"');
+  });
+});

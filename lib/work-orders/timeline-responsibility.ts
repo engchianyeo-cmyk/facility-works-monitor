@@ -26,7 +26,7 @@ export type ResponsibilityContext = {
 };
 
 export type Responsibility = {
-  role: "Lead Technician" | "Checking Technician" | "Approver" | "Finance" | "System";
+  role: "Lead Technician" | "Checking Technician" | "Approver" | "Finance" | "System" | "Raised by";
   who: string;
   action: string;
   href: string;
@@ -46,7 +46,8 @@ export function responsibilityFor(key: TimelineStepKey, ctx: ResponsibilityConte
   // field-witness Technician and finish it; they get the red box and link.
   const draftStep = (action: string, href: string, section: string): Responsibility => {
     if (ctx.technician1Id || !ctx.preparer?.id) return tech1(action, href, section);
-    return { role: "Lead Technician", who: `${ctx.preparer.name ?? "the person who created the Draft"} (creator) — no Technician assigned yet`, action, href, section,
+    // Owner, 5 Dec 2026 (F2-33): the person who raised it is not the Lead Technician; say "Raised by", not a technician role.
+    return { role: "Raised by", who: `${ctx.preparer.name ?? "the person who created the Draft"} (no Technician assigned yet)`, action, href, section,
       viewerIsResponsible: ctx.viewer.id === ctx.preparer.id };
   };
   const tech2 = (stage: "submission" | "review", action: string): Responsibility => ({
