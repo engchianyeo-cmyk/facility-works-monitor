@@ -60,12 +60,18 @@ export const revalidate = 0;
 function timelineSteps(order: Record<string, unknown>, endorsedAt: { submission: string | null; review: string | null }, endorsementSetting: string, invoiceUploadedAt: string | null = null,
   noPayable: { approvedAt: string | null } | null = null) {
   const at = (value: unknown) => (typeof value === "string" && value ? value : null);
-  const steps: Array<{ key: string; label: string; at: string | null; note?: string }> = [
-    { key: "created", label: "Create the Draft", at: at(order.created_at) },
-  ];
-  if (["before_submission", "both"].includes(endorsementSetting) && !order.emergency_work) steps.push({ key: "endorse-submission", label: "Checking Technician checks the Draft", at: endorsedAt.submission });
+  // Owner, 5 Dec 2026 (F2-34): a planned-maintenance job raised and submitted by the maintenance plan itself (same
+  // minute) had no Draft prepared by anyone, so "Create the Draft" and "Submit for approval" are not steps of that job.
+  // It starts with one card: raised automatically by the maintenance plan, with the date.
+  const created = at(order.created_at), submitted = at(order.submitted_at);
+  const raisedByPlan = Boolean(order.pm_occurrence_id) && Boolean(created) && Boolean(submitted)
+    && Math.abs(new Date(submitted!).getTime() - new Date(created!).getTime()) <= 120000;
+  const steps: Array<{ key: string; label: string; at: string | null; note?: string }> = raisedByPlan
+    ? [{ key: "raised-by-plan", label: "Raised automatically by the maintenance plan", at: created }]
+    : [{ key: "created", label: "Create the Draft", at: created }];
+  if (!raisedByPlan && ["before_submission", "both"].includes(endorsementSetting) && !order.emergency_work) steps.push({ key: "endorse-submission", label: "Checking Technician checks the Draft", at: endorsedAt.submission });
+  if (!raisedByPlan) steps.push({ key: "submitted", label: "Submit for approval", at: submitted });
   steps.push(
-    { key: "submitted", label: "Submit for approval", at: at(order.submitted_at) },
     { key: "approved", label: "Approve", at: at(order.approved_at) },
     { key: "started", label: "Start the work", at: at(order.actual_work_started_at) ?? at(order.started_at) },
     { key: "finished", label: "Finish the work", at: at(order.actual_work_ended_at) },
@@ -269,6 +275,8 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
     quotationPackageRequired && approvedBudget !== null && (!savedFinalCost || savedFinalCost.status === "draft") ? "Final Cost Reconciliation has not been saved (price unchanged, or variation order with the revised quotation)." : null,
     quotationPackageRequired && approvedBudget !== null && savedFinalCost?.variation_order === true && revisedQuotationCount === 0 ? "The contractor's revised quotation for the variation order has not been attached." : null,
   ].filter((item): item is string => Boolean(item));
+  const completionHref = (item: string) => item.startsWith("Job checklist") ? "#job-checklist" : /After photo/.test(item) ? "#work-order-evidence"
+    : /Actual costing/.test(item) ? "#actual-cost-heading" : /Final Cost|revised quotation/.test(item) ? "#final-cost-heading" : "#execution-title";
   if (completionMissing.length > 0) allowedActions = allowedActions.filter((action) => !["complete", "submit_physical_completion"].includes(action));
   const approvalSummary = approvalReadinessResult.error ? null : approvalReadinessResult.data as { ok?: boolean; ready: boolean; missing_requirements: string[]; lowest_authority: string | null; quoted_cost: number | null; can_approve: boolean; approval_blocker?: string | null; approval_blocker_message: string | null } | null;
   const approvalReadiness = approvalSummary?.ok ? {
@@ -314,7 +322,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const nameById = new Map(people.map((person) => [person.id, person.name]));
   // D-49 (10 Nov 2026): the named Checking Technician (independent checker), if any.
   const secondTechnicianId = (order as { second_technician_id?: string | null }).second_technician_id ?? null;
-  const secondTechnicianName = secondTechnicianId ? nameById.get(secondTechnicianId) ?? "the named Checking Technician" : null;
+  const secondTechnicianName = secondTechnicianId ? nameById.get(secondTechnicianId) ?? "a Technician who has not signed in to FMWorks yet (the Supervisor can name another)" : null;
   const isNamedT2 = Boolean(secondTechnicianId) && identity.userId === secondTechnicianId;
   const endorsements: Endorsement[] = (endorsementResult.error ? [] : (endorsementResult.data ?? []) as Array<{ id: string; stage: "submission" | "review"; endorsed_by: string; statement: string; endorsed_at: string; checklist?: { checks?: string[]; award_basis_note?: string | null } | null }>)
     .map((row) => ({ id: row.id, stage: row.stage, endorser: nameById.get(row.endorsed_by) ?? "Technician", statement: row.statement, endorsed_at: row.endorsed_at, checks: row.checklist?.checks ?? [], awardBasis: row.checklist?.award_basis_note ?? null }));
@@ -367,6 +375,13 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   // (e.g. Proposal / Quotation), not to the Submit button, which is not there yet.
   const draftOutstanding = status === "draft" && approvalReadiness ? draftNextSteps(approvalReadiness.missing_requirements, id) : [];
   const pointToOutstanding = (key: string, responsibility: Responsibility): Responsibility => {
+    // Owner, 5 Dec 2026 (F2-35): "Do this now" on Submit Physical Completion sent the Technician to the Submit button while
+    // the checklist, cost and record were still open. It now points to the first open step, the same one Ollie shows.
+    if (key === "completed" && completionMissing.length > 0) {
+      const first = completionMissing[0];
+      const more = completionMissing.length > 1 ? ` (${completionMissing.length} items left)` : "";
+      return { ...responsibility, action: `finish the steps first: ${first.replace(/\.$/, "")}${more}; then submit Physical Completion`, href: completionHref(first), section: "the first open step" };
+    }
     if (key !== "submitted" || draftOutstanding.length === 0) return responsibility;
     const first = draftOutstanding[0];
     const more = draftOutstanding.length > 1 ? ` (${draftOutstanding.length} items to do)` : "";
@@ -474,10 +489,15 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const isCancelledJob = status === "cancelled";
   const cancelledAt = (order as { cancelled_at?: string | null }).cancelled_at ?? null;
   const cancellationReason = (order as { cancellation_reason?: string | null }).cancellation_reason ?? null;
-  const cancelEntry = (activity ?? []).find((row) => row.to_status === "cancelled") ?? null;
+  const cancelEntryRaw = (activity ?? []).find((row) => row.to_status === "cancelled") ?? null;
+  // Owner, 5 Dec 2026 (F2-34): the 20 Nov trial clean-up (D-68) ran under the Super-Administrator's account; credit the
+  // clean-up, not the person.
+  const cancelledByCleanUp = /^Trial load reduced/i.test(cancellationReason ?? "");
+  const cancelEntry = cancelEntryRaw ? { ...cancelEntryRaw, actor: cancelledByCleanUp ? "the trial clean-up (owner decision D-68, 20 Nov 2026)" : cancelEntryRaw.actor } : null;
   const submitEntry = [...(activity ?? [])].reverse().find((row) => row.to_status === "submitted" && row.from_status !== "submitted") ?? null;
   const doneByFor = (key: string): { label: string; name: string } | null => {
     const requester = (order as { requested_by?: string | null }).requested_by;
+    if (key === "raised-by-plan") return { label: "Raised by", name: `Maintenance plan (automatic)${order.source_reference ? ` ${order.source_reference}` : ""}` };
     if (key === "created") return order.pm_occurrence_id ? { label: "Raised by", name: "Maintenance plan (automatic)" } : requester && nameById.get(requester) ? { label: "Raised by", name: nameById.get(requester)! } : null;
     if (key === "submitted") return submitEntry?.actor ? { label: "Submitted by", name: submitEntry.actor } : null;
     if (key === "approved") return firstApproval?.actor ? { label: "Approved by", name: firstApproval.actor } : null;
@@ -585,6 +605,8 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const contractorPackage = quotationPackageRequired && approvedBudget !== null;
   const completionSteps: CompletionStep[] = [
     { label: "Start the work", done: status === "in_progress" || Boolean(order.started_at), href: "#execution-title" },
+    // Owner, 5 Dec 2026 (F2-35): the job checklist is one of the steps, in the same list Ollie walks through.
+    ...(checklist.items.length > 0 ? [{ label: "Fill in the job checklist", done: checklistLeft === 0, href: "#job-checklist", note: checklistLeft > 0 ? `${checklistLeft} item${checklistLeft === 1 ? "" : "s"} not yet recorded.` : undefined }] : []),
     { label: "Add After photos of the finished work", done: hasActiveAfterEvidence, href: "#work-order-evidence" },
     { label: "Enter when the work actually started and ended", done: Boolean(actualTimes.started && actualTimes.ended), href: "#actual-work-times" },
     { label: "Confirm the cost record", done: Boolean(order.actual_costs_confirmed_at), href: "#actual-cost-heading", note: contractorPackage ? "Itemised lines are optional; confirm even if there are none." : undefined },
@@ -643,7 +665,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
     .eq("work_order_id", id).maybeSingle();
   const slaClock = slaClockResult.error ? null : (slaClockResult.data as SlaClockRow | null);
   const workspaceEl = <>
-    <ReleaseOneWorkspace id={id} role={identity.role} status={status} userId={identity.userId} quotationNeeded={needsQuotation} workRecordVersion={`${order.actual_labour_hours ?? ""}|${order.completion_notes ?? ""}`} />
+    <ReleaseOneWorkspace id={id} role={identity.role} status={status} userId={identity.userId} quotationNeeded={needsQuotation} workRecordVersion={`${order.actual_labour_hours ?? ""}|${order.completion_notes ?? ""}`} leadName={order.assigned_technician_id ? resolvedAssignee : null} />
     {showContractorNeeded && <ContractorNeeded workOrderId={id} requests={contractorRequests} />}
     {trialEl}
   </>;
@@ -732,7 +754,8 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       </div>
       <HelpContext id={id} reference={order.work_order_number ?? "Work Order"} status={status} inHouse={Boolean(order.in_house_work)} missing={draftMissing.map(String)} checklist={checklist.items.length > 0}
         part={order.assigned_technician_id === identity.userId ? "lead" : secondTechnicianId && secondTechnicianId === identity.userId ? "checker" : ["supervisor", "facility_manager", "approver", "administrator"].includes(identity.role) ? "approver" : order.requested_by === identity.userId ? "raiser" : "none"}
-        lead={resolvedAssignee ?? undefined} checker={secondTechnicianName ?? undefined} />
+        lead={resolvedAssignee ?? undefined} checker={secondTechnicianName ?? undefined}
+        todo={["assigned", "in_progress"].includes(status) && order.assigned_technician_id === identity.userId ? completionSteps.filter((step) => !step.done).map((step) => ({ label: step.label, href: step.href })) : undefined} />
 
       <WorkOrderDecisionHeader
         reference={order.work_order_number}
@@ -847,7 +870,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-5">
         <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-black uppercase tracking-widest text-emerald-800">Physical Asset</p>{assetLabel ? order.asset ? <Link href={`/assets/${order.asset_id}`} className="mt-1 inline-block text-lg font-black text-emerald-950 hover:underline">{assetLabel}</Link> : <p className="mt-1 text-lg font-black text-amber-900">Asset unavailable</p> : <p className="mt-1 text-lg font-black text-slate-700">No Asset linked</p>}<p className="mt-1 text-sm text-emerald-800">The Work Order location remains its historical operational snapshot.</p>
           {/* Owner, 5 Dec 2026: "how to open it to see its history and the O&M manual" — a clear button, not just the name. */}
-          {order.asset && <Link href={`/assets/${order.asset_id}`} data-testid="open-equipment" className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-emerald-700 bg-white px-4 text-sm font-bold text-emerald-900 hover:bg-emerald-100">Open the equipment: history and O&amp;M manual →</Link>}</div>{order.asset && <div className="text-right text-sm"><p className="font-bold">{order.asset.system?.name ?? "Engineering System: Not configured"}</p><p>{order.asset.location}</p><p>{operationalLabel(order.asset.lifecycle_status)} · {operationalLabel(order.asset.criticality)}</p></div>}</div>
+          {order.asset && <Link href={`/assets/${order.asset_id}`} target="_blank" rel="noopener" data-testid="open-equipment" className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-emerald-700 bg-white px-4 text-sm font-bold text-emerald-900 hover:bg-emerald-100">Open the equipment: history and O&amp;M manual (new tab) ↗</Link>}</div>{order.asset && <div className="text-right text-sm"><p className="font-bold">{order.asset.system?.name ?? "Engineering System: Not configured"}</p><p>{order.asset.location}</p><p>{operationalLabel(order.asset.lifecycle_status)} · {operationalLabel(order.asset.criticality)}</p></div>}</div>
         {order.asset && (assetDocuments ?? []).length === 0 && <p className="mt-4 border-t border-emerald-200 pt-4 text-sm text-emerald-900" data-testid="no-om-manual">No O&amp;M manual is filed for this equipment yet. A Supervisor or the Facility Manager uploads it: Maintenance plan › the task › Upload O&amp;M manual (PDF).</p>}
         {(assetDocuments ?? []).length > 0 && <div className="mt-4 border-t border-emerald-200 pt-4"><p className="text-xs font-black uppercase tracking-widest text-emerald-800">O&amp;M manual and documents</p><ul className="mt-1 space-y-1">{(assetDocuments ?? []).map(d => <li key={d.id}><a href={`/api/asset-documents/${d.id}/file`} target="_blank" rel="noopener" className="text-sm font-bold text-emerald-950 underline">{d.title}</a></li>)}</ul></div>}
         {assetLinkAllowed && <div className="mt-4 border-t border-emerald-200 pt-4"><AssetLinkControl parent="work-orders" parentId={id} assets={assetOptions} currentAssetId={order.asset_id} unavailable={Boolean(order.asset_id && !order.asset)} /></div>}

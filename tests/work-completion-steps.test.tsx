@@ -18,6 +18,9 @@ test("marks done steps and points to the next one", () => {
   expect(screen.getByText("1 of 3 done")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Do this now" }).getAttribute("href")).toBe("#work-order-evidence");
   expect(screen.getByRole("link", { name: "Review" }).getAttribute("href")).toBe("#execution-title");
+  // F2-36: the later step is greyed out, not a link, until its turn.
+  expect(screen.getByRole("button", { name: "Not yet" }).getAttribute("aria-disabled")).toBe("true");
+  expect(screen.getAllByRole("link")).toHaveLength(2);
 });
 
 test("D-25: the checker can only endorse after ticking every check and stating the award basis", () => {

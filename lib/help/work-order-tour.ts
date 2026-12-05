@@ -26,7 +26,31 @@ const T = {
 
 const intro: TourStep = { target: null, title: "Let's go through this Work Order", text: "I'll show you each part of the page you need, one at a time, and what to do there. Press Next to move on; you can stop at any time." };
 const timeline: TourStep = { target: T.timeline, title: "1 · Where the job is", text: "The Workflow timeline shows every stage. The highlighted card is where the job is now, and it names who acts next. If that's you, the section you must act on is outlined in red." };
-const asset: TourStep = { target: T.asset, title: "The equipment", text: "This is the equipment the job is for, with its location and how critical it is. Press Open the equipment: history and O&M manual to see its past Work Orders and readings; any O&M manual filed is listed in this box (if none is filed yet, the box says so)." };
+// Owner, 5 Dec 2026 (F2-35): the equipment page is for reference; nothing is updated there for the job, and it opens in a
+// new tab so the Work Order and this walk-through stay open.
+const asset: TourStep = { target: T.asset, title: "The equipment (for reference)", text: "This is the equipment the job is for, with its location. Nothing needs updating on the equipment for this job. Press Open the equipment: history and O&M manual (new tab) ↗ only if you want its past Work Orders or the O&M manual; it opens in a new tab, so this Work Order and I stay here." };
+
+/** Owner, 5 Dec 2026 (F2-35): what Ollie says at each step of the page's "Steps to submit" list. */
+function todoText(label: string, inHouse: boolean): string {
+  if (/job checklist/i.test(label)) return checklistStep.text;
+  if (/After photos/i.test(label)) return "Add After photos of the finished work in Evidence: choose After, take or choose the photo, add a short note, press Add evidence.";
+  if (/actually started and ended/i.test(label)) return "Enter the date and time the work really started and ended on site, then save.";
+  if (/cost record/i.test(label)) return inHouse ? "In Cost Summary press Confirm Actual Costing: no cost, in-house work. Record spare parts only if any were taken from stock (save the lines first)." : "In Cost Summary press Confirm Actual Costing (itemised lines are optional).";
+  if (/Final Cost Reconciliation/i.test(label)) return "Save the Final Cost Reconciliation: price unchanged, or a variation order with the contractor's revised quotation.";
+  if (/revised quotation/i.test(label)) return "Attach the contractor's revised quotation for the variation order.";
+  if (/Record the work done/i.test(label)) return "Press Physical Completion, type what you did and the total labour hours, then press Save Work Record.";
+  if (/Start the work/i.test(label)) return "Press Accept (if shown), then Start work when you begin on site.";
+  return "Press Submit Physical Completion. It turns on only when every step above is done.";
+}
+
+function leadTodoSteps(todo: Array<{ label: string; href: string }>, inHouse: boolean): TourStep[] {
+  const open = todo.filter((item) => !/^Submit Physical Completion/.test(item.label));
+  const steps: TourStep[] = [{ target: { id: "work-completion-steps" }, title: `2 · Your steps: ${open.length} left before Submit`, text: open.length
+    ? `The blue box Steps to submit lists them in order; done ones are ticked. I'll take you to each open one, starting with: ${open[0].label}. The Workflow timeline's Do this now goes to the same step.`
+    : "Every step is done. Submit Physical Completion is next." }];
+  todo.forEach((item, index) => steps.push({ target: { id: item.href.replace(/^#/, "") }, fallback: { id: "work-completion-steps" }, title: `${index + 3} · ${item.label}`, text: todoText(item.label, inHouse) }));
+  return steps;
+}
 
 /** M44 (owner, 1 Dec 2026): planned maintenance with a job checklist — the walk-through takes the Technician through it. */
 const checklistStep: TourStep = { target: T.checklist, title: "Work through the job checklist", text: "This job has a checklist (e.g. the annual transformer service). Go through it item by item and press OK or Not OK for each; enter the reading where asked and compare it with the Normal range. Not OK needs a note, and anything needing more work gets its own Work Order. Physical completion can be submitted only when every item is recorded." };
@@ -97,6 +121,7 @@ function approverSteps(status: string, inHouse: boolean): TourStep[] {
     case "reviewed": return [
       { target: T.cost, title: "2 · After approval", text: inHouse ? "In-house work: nothing more to pay; the job closes." : "The contractor invoice and payment follow. If no payment is due, approve No Payment Required when proposed." },
     ];
+    case "closed": return [{ target: T.timeline, title: "2 · Finished", text: "The job is closed. Everything recorded stays here: photos, checklist, times, cost and who did what. The Job Completion Report gives it on one page." }];
     default: return otherSteps(status);
   }
 }
@@ -132,7 +157,21 @@ function otherSteps(status: string): TourStep[] {
 }
 
 export function workOrderTour(status: string, role: UserRole | null | undefined, inHouse: boolean, checklist = false,
-  job: { part?: "lead" | "checker" | "approver" | "raiser" | "none"; lead?: string; checker?: string } = {}): TourStep[] {
+  job: { part?: "lead" | "checker" | "approver" | "raiser" | "none"; lead?: string; checker?: string; todo?: Array<{ label: string; href: string }> } = {}): TourStep[] {
+  // Owner, 5 Dec 2026 (F2-38): a cancelled Work Order has nothing to walk through; Finance has one part only.
+  if (status === "cancelled") return [intro, { target: T.timeline, title: "2 · Cancelled", text: "This Work Order was cancelled. The red Cancelled card in the Workflow timeline says when, by whom and why; the greyed steps were never reached. Nothing to do. If the work is still needed, the Lead Technician or the person who raised it can raise it again as a new Draft." }, { target: null, title: "That's it", text: "Ask me any time with the Help button." }];
+  if (role === "finance") return [intro, timeline, ["reviewed", "closed"].includes(status) && !inHouse
+    ? { target: T.cost, title: "2 · Invoice and payment", text: "When the contractor invoice is uploaded: open it, tick the check box, enter the date received and press Confirm Invoice Received; record the payment when it is paid." }
+    : { target: T.timeline, title: "2 · Nothing for Finance yet", text: inHouse ? "In-house work: no invoice or payment. You are emailed when it is Approved as Completed, for your records." : "You are emailed when the work is Approved as Completed; the invoice and payment come after that." },
+    { target: null, title: "That's it", text: "Ask me any time with the Help button." }];
+  if (role === "technician" && job.part === "none" && ["draft", "submitted", "approved"].includes(status)) {
+    return [intro, timeline, ...notMineSteps(job.lead, job.checker), { target: null, title: "That's it", text: "Ask me any time with the Help button." }];
+  }
+  // Owner, 5 Dec 2026 (F2-35): the Lead Technician during the work follows the page's own list, from the first open step;
+  // done steps are not walked again, and the equipment (reference only) comes last.
+  if (job.part === "lead" && job.todo && ["assigned", "in_progress"].includes(status)) {
+    return [intro, ...leadTodoSteps(job.todo, inHouse), asset, { target: null, title: "That's it", text: "Ask me any time with the Help button. My top box always shows the step you are on." }];
+  }
   if (job.part === "checker") {
     return [intro, timeline, ...checkerSteps(status, inHouse, job.lead), asset, { target: null, title: "That's it", text: "Ask me any time with the Help button. Ollie's top box on every Work Order says what you do next." }];
   }
@@ -142,12 +181,12 @@ export function workOrderTour(status: string, role: UserRole | null | undefined,
   let middle = role === "technician" ? technicianSteps(status, inHouse)
     : role && ["supervisor", "facility_manager", "approver", "administrator"].includes(role) ? approverSteps(status, inHouse)
     : otherSteps(status);
+  // F2-38: the job checklist is the Lead Technician's step; Supervisors and others are not told to work through it.
+  if (role !== "technician") checklist = false;
   if (checklist && ["assigned", "in_progress"].includes(status)) {
     // The checklist comes just before recording the work (or as the last step when the job is not started yet).
     const at = middle.findIndex((step) => /Record what you did/.test(step.title));
     middle = at >= 0 ? [...middle.slice(0, at), checklistStep, ...middle.slice(at)] : [...middle, checklistStep];
-  } else if (checklist) {
-    middle = [...middle, { ...checklistStep, title: "The job checklist", text: "This job has a checklist. It is recorded item by item while the work is done (Assigned or In progress), and kept with the Work Order." }];
   }
   return [intro, timeline, ...middle, asset, { target: null, title: "That's it", text: "Ask me any time with the Help button. Tip: Ollie's top box on every Work Order always says what you do next." }];
 }

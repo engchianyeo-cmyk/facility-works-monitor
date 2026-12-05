@@ -235,7 +235,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
           </div>
         </div>
       )}
-      {tour && workOrder && <WorkOrderTour steps={workOrderTour(workOrder.status, role, workOrder.inHouse, Boolean(workOrder.checklist), { part: workOrder.part, lead: workOrder.lead, checker: workOrder.checker })} name={name} onClose={() => setTour(false)} />}
+      {tour && workOrder && <WorkOrderTour steps={workOrderTour(workOrder.status, role, workOrder.inHouse, Boolean(workOrder.checklist), { part: workOrder.part, lead: workOrder.lead, checker: workOrder.checker, todo: workOrder.todo })} name={name} onClose={() => setTour(false)} />}
       {firstTip && !open && !tour && !remind && (
         <div role="status" className="fixed bottom-20 right-4 z-40 w-72 rounded-2xl border border-violet-300 bg-violet-50 p-3 text-sm shadow-lg print:hidden">
           <p className="font-semibold text-violet-950">First time on a Work Order? I can walk you through this one, step by step.</p>
@@ -285,7 +285,14 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                 <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">{workOrder.reference} · {stage.label}</p>
                 <p className="mt-1 text-slate-700">{stage.meaning}</p>
                 <p className="mt-2 font-semibold text-slate-900">What you do next</p>
-                <p className="text-slate-800">{stage.advice}</p>
+                {/* Owner, 5 Dec 2026 (F2-35): the Lead Technician sees the same open steps as the page, the first one first. */}
+                {(workOrder.todo ?? []).length > 0
+                  ? <>
+                    <p className="text-slate-800" data-testid="ollie-next-step">Now: <a href={workOrder.todo![0].href} className="font-bold text-blue-800 underline">{workOrder.todo![0].label}</a></p>
+                    {workOrder.todo!.length > 1 && <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-slate-700">{workOrder.todo!.slice(1).map((item) => <li key={item.label}>{item.label}</li>)}</ol>}
+                    <p className="mt-1 text-xs text-slate-600">The same steps, in the same order, as the blue box Steps to submit on the page.</p>
+                  </>
+                  : <p className="text-slate-800">{stage.advice}</p>}
                 {(workOrder.missing ?? []).length > 0 && <>
                   <p className="mt-2 font-semibold text-slate-900">Still missing on this Work Order</p>
                   <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-slate-800">{(workOrder.missing ?? []).map((item) => <li key={item}>{item}</li>)}</ol>
@@ -481,7 +488,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
               {asked && guidance && stage && workOrder && (
                 <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50 p-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-violet-800">On {workOrder.reference} ({stage.label})</p>
-                  <p className="mt-1 text-slate-800">{stage.advice}</p>
+                  <p className="mt-1 text-slate-800">{(workOrder.todo ?? []).length > 0 ? `Now: ${workOrder.todo![0].label}.${workOrder.todo!.length > 1 ? ` Then: ${workOrder.todo!.slice(1).map((item) => item.label).join("; ")}.` : ""}` : stage.advice}</p>
                   {(workOrder.missing ?? []).length > 0 && <p className="mt-1 text-slate-800">Still missing: {(workOrder.missing ?? []).join("; ")}.</p>}
                   <button type="button" onClick={startTour} className="mt-2 rounded-lg bg-violet-700 px-3 py-1.5 text-sm font-semibold text-white">Show me on the page, step by step</button>
                 </div>

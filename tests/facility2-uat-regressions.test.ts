@@ -448,3 +448,75 @@ describe("F2-33 the timeline of a cancelled Work Order tells the truth", () => {
     expect(read("lib/help/guide-content.ts")).toContain('id: "cancelled-timeline"');
   });
 });
+
+/** F2-34 (owner, 5 Dec 2026): a job raised by the maintenance plan showed "Create the Draft" and "Submit for approval"
+ *  credited to the Super-Administrator, and the 20 Nov clean-up was credited to him personally. */
+describe("F2-34 jobs raised by the maintenance plan and the trial clean-up are credited correctly", () => {
+  it("starts a plan-raised job with one automatic card and credits the 20 Nov cancellation to the clean-up", () => {
+    expect(page).toContain('label: "Raised automatically by the maintenance plan"');
+    expect(page).toContain("if (!raisedByPlan) steps.push({ key: \"submitted\"");
+    expect(page).toContain("/^Trial load reduced/i.test(cancellationReason");
+    expect(page).toContain("the trial clean-up (owner decision D-68, 20 Nov 2026)");
+    expect(read("lib/help/guide-content.ts")).toContain("Raised automatically by the maintenance plan");
+  });
+});
+
+/** F2-35 (owner, 5 Dec 2026, FW-2026-0051): the timeline's Do this now went to Submit Physical Completion, Ollie's Next
+ *  went to the photos already taken, and the equipment page took the Technician away from Ollie. One list, one order. */
+describe("F2-35 the timeline, the Steps box and Ollie point to the same next step", () => {
+  it("points the timeline to the first open step and walks the Lead Technician through the open steps only", () => {
+    expect(page).toContain('if (key === "completed" && completionMissing.length > 0)');
+    expect(page).toContain('label: "Fill in the job checklist"');
+    expect(page).toContain('target="_blank" rel="noopener" data-testid="open-equipment"');
+    expect(page).not.toContain('"the named Checking Technician"');
+    const todo = [{ label: "Confirm the cost record", href: "#actual-cost-heading" }, { label: "Submit Physical Completion for review", href: "#execution-title" }];
+    const titles = workOrderTour("in_progress", "technician", true, true, { part: "lead", todo }).map((step) => step.title);
+    expect(titles[1]).toBe("2 · Your steps: 1 left before Submit");
+    expect(titles[2]).toBe("3 · Confirm the cost record");
+    expect(titles).not.toContain("2 · After photos");
+    expect(titles).toContain("The equipment (for reference)");
+    expect(read("components/help/help-panel.tsx")).toContain('data-testid="ollie-next-step"');
+    expect(read("lib/help/guide-content.ts")).toContain('id: "which-guide-to-follow"');
+  });
+});
+
+/** F2-36 (owner, 5 Dec 2026): "grey it before its turn; when it is its turn, the button has to be activated". */
+describe("F2-36 only the current step's button is active", () => {
+  it("greys out later steps in Steps to submit", () => {
+    const steps = read("components/work-orders/work-completion-steps.tsx");
+    expect(steps).toContain('data-testid="step-locked"');
+    expect(steps).toContain('aria-disabled="true"');
+    expect(steps).not.toContain(': "Go to"');
+  });
+});
+
+/** F2-37 (owner, 5 Dec 2026): "when I am there, it cannot be edited" — the cost box gave no reason. */
+describe("F2-37 the cost box says why it is locked and who can act", () => {
+  it("shows the lock reason and passes the Lead Technician's name", () => {
+    const ws = read("components/work-orders/release-one-workspace.tsx");
+    expect(ws).toContain('data-testid="cost-lock-reason"');
+    expect(ws).toContain("You are signed in as someone else, so you can read it but not change it.");
+    expect(ws).toContain("editable={costEditable}");
+    expect(page).toContain("leadName={order.assigned_technician_id ? resolvedAssignee : null}");
+    expect(read("lib/help/guide-content.ts")).toContain('id: "cost-summary-locked"');
+  });
+});
+
+/** F2-38 (owner, 5 Dec 2026: "go through internally to rebuild the app regarding the workflow"): every stage, every person. */
+describe("F2-38 one honest next step for each person at each stage", () => {
+  const job = { lead: "Ben Tan", checker: "Eric Wong" };
+  it("tells people not on the job, Finance and everyone on a cancelled job the truth", () => {
+    expect(stageAdvice("draft", "technician", true, { ...job, part: "none" })?.advice).toContain("You are not named on this job");
+    expect(stageAdvice("cancelled", "technician", true, { ...job, part: "checker" })?.advice).not.toContain("raise it again");
+    expect(stageAdvice("cancelled", "technician", true, { ...job, part: "lead" })?.advice).toContain("raise it again");
+    expect(stageAdvice("approved", "technician", true, { ...job, part: "lead" })?.advice).not.toContain("For contractor work");
+    expect(stageAdvice("in_progress", "supervisor", true, { ...job, part: "approver" })?.advice).toContain("Nothing for you now");
+    expect(workOrderTour("cancelled", "supervisor", true, true, job).map((s) => s.title)).toEqual(["Let's go through this Work Order", "2 · Cancelled", "That's it"]);
+    expect(workOrderTour("in_progress", "finance", true, true, job).map((s) => s.title)).toContain("2 · Nothing for Finance yet");
+  });
+  it("gives the job checklist only to the Technician, and the same step order as the page", () => {
+    expect(workOrderTour("in_progress", "supervisor", true, true, { ...job, part: "approver" }).map((s) => s.title)).not.toContain("Work through the job checklist");
+    expect(stageAdvice("in_progress", "technician", true)?.advice).toContain("the same as the blue box Steps to submit");
+    expect(read("components/help/help-panel.tsx")).toContain("`Now: ${workOrder.todo![0].label}.");
+  });
+});

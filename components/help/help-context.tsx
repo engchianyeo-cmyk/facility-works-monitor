@@ -5,7 +5,7 @@ import { useEffect } from "react";
 /** D-58: a page tells the Help panel which Work Order stage it shows (no data leaves the page). */
 /** UAT 3 Dec 2026 (owner): "Ollie must learn who he is guiding" — the viewer's part on this Work Order. */
 export type WorkOrderPart = "lead" | "checker" | "approver" | "raiser" | "none";
-export type HelpWorkOrderContext = { id: string; reference: string; status: string; inHouse: boolean; missing?: string[]; checklist?: boolean; part?: WorkOrderPart; lead?: string; checker?: string };
+export type HelpWorkOrderContext = { id: string; reference: string; status: string; inHouse: boolean; missing?: string[]; checklist?: boolean; part?: WorkOrderPart; lead?: string; checker?: string; todo?: Array<{ label: string; href: string }> };
 
 type Listener = (context: HelpWorkOrderContext | null) => void;
 let current: HelpWorkOrderContext | null = null;
@@ -24,11 +24,13 @@ function publish(next: HelpWorkOrderContext | null) {
   for (const listener of listeners) listener(next);
 }
 
-export default function HelpContext({ id, reference, status, inHouse, missing = [], checklist = false, part, lead, checker }: HelpWorkOrderContext) {
+export default function HelpContext({ id, reference, status, inHouse, missing = [], checklist = false, part, lead, checker, todo }: HelpWorkOrderContext) {
   const missingKey = missing.join("|");
+  // Owner, 5 Dec 2026 (F2-35): the Lead Technician's open steps, so Ollie walks the same list as the page, from the first open one.
+  const todoKey = todo ? JSON.stringify(todo) : "";
   useEffect(() => {
-    publish({ id, reference, status, inHouse, missing: missingKey ? missingKey.split("|") : [], checklist, part, lead, checker });
+    publish({ id, reference, status, inHouse, missing: missingKey ? missingKey.split("|") : [], checklist, part, lead, checker, todo: todoKey ? JSON.parse(todoKey) as Array<{ label: string; href: string }> : undefined });
     return () => publish(null);
-  }, [id, reference, status, inHouse, missingKey, checklist, part, lead, checker]);
+  }, [id, reference, status, inHouse, missingKey, checklist, part, lead, checker, todoKey]);
   return null;
 }

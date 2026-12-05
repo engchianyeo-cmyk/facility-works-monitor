@@ -9,7 +9,7 @@ export default function WorkCompletionSteps({ steps }: { steps: CompletionStep[]
       <h2 id="work-completion-steps-title" className="text-lg font-black text-blue-950">Steps to submit this Work Order for review</h2>
       <p className="text-sm font-semibold text-blue-900">{doneCount} of {steps.length} done</p>
     </div>
-    <p className="mt-1 text-sm text-blue-900">Work down the page in this order. Each step links to the section where it is done.</p>
+    <p className="mt-1 text-sm text-blue-900">Work down the page in this order. Only the current step&apos;s button is on (blue); the later ones are grey and turn on in turn.</p>
     <ol className="mt-3 space-y-2">
       {steps.map((step, index) => {
         const current = step === next;
@@ -20,7 +20,10 @@ export default function WorkCompletionSteps({ steps }: { steps: CompletionStep[]
             <span className="sr-only">{step.done ? " — done" : current ? " — next step" : " — to do"}</span>
             {step.note && <span className="block text-slate-600">{step.note}</span>}
           </span>
-          <a href={step.href} className={`min-h-11 rounded-lg px-3 py-2 font-bold ${current ? "bg-blue-700 text-white" : "border border-blue-300 text-blue-800"}`}>{step.done ? "Review" : current ? "Do this now" : "Go to"}</a>
+          {/* Owner, 5 Dec 2026 (F2-36): a step's button is greyed out until its turn; only the current step is active. */}
+          {step.done || current
+            ? <a href={step.href} className={`min-h-11 rounded-lg px-3 py-2 font-bold ${current ? "bg-blue-700 text-white" : "border border-blue-300 text-blue-800"}`}>{step.done ? "Review" : "Do this now"}</a>
+            : <span role="button" aria-disabled="true" data-testid="step-locked" title="Turns on when the step before it is done" className="min-h-11 cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 font-bold text-slate-400">Not yet</span>}
         </li>;
       })}
     </ol>
