@@ -40,6 +40,20 @@ export function whoLine(people: { leadId: string | null; lead: string | null; ch
   return `${lead}. ${checker.charAt(0).toUpperCase()}${checker.slice(1)}.`;
 }
 
+/**
+ * Owner, 6 Dec 2026 (F2-52): Eric Wong's notice still said "you are Checking Technician" after Gary Ng was named in his
+ * place. A notice that named the reader Lead or Checking Technician says so when that is no longer true.
+ */
+export function supersededPart(event: string, people: { leadId: string | null; lead: string | null; checkerId: string | null; checker: string | null }, readerId: string): string | null {
+  if (["work_order_second_technician_named", "work_order_checking_technician_for_you"].includes(event) && people.checkerId !== readerId) {
+    return `Changed since: you are no longer the Checking Technician on this job; it is now ${people.checker ?? "someone else"}. Nothing for you to do.`;
+  }
+  if (event === "work_order_technician_assigned" && people.leadId !== readerId && people.checkerId !== readerId) {
+    return `Changed since: you are no longer the Lead Technician on this job; it is now ${people.lead ?? "someone else"}. Nothing for you to do.`;
+  }
+  return null;
+}
+
 export function noticeText(event: string): { text: string; href: string } {
   return TEXT[event] ?? { text: event.replace(/^work_order_/, "").replaceAll("_", " "), href: "" };
 }

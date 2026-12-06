@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { didYouMean, searchHelp, stageAdvice, starterQuestions } from "@/lib/help/guide-content";
-import { workOrderTour } from "@/lib/help/work-order-tour";
-import { asksAboutMyChecker, checkerSummary } from "@/lib/help/checker";
+import { placeAsked, workOrderTour } from "@/lib/help/work-order-tour";
+import { asksAboutMyChecker, asksWhoOnJob, checkerSummary } from "@/lib/help/checker";
 import { canTakeOver } from "@/lib/work-orders/permissions";
+import { supersededPart } from "@/lib/notices";
 import { durationText, eventLabel, outcomeLine } from "@/lib/work-orders/job-report";
 import { validateEvidenceFile } from "@/lib/evidence";
 
@@ -264,7 +265,7 @@ describe("F2-21 Ollie knows the viewer's part on the Work Order", () => {
   it("guides the Checking Technician to check and endorse, and the Lead to wait for him", () => {
     expect(stageAdvice("completed", "technician", true, { part: "checker", lead: "Chandra" })?.advice).toContain("Endorse as authentic");
     expect(stageAdvice("in_progress", "technician", true, { part: "checker", lead: "Chandra" })?.advice).toContain("Nothing to press yet");
-    expect(stageAdvice("completed", "technician", true, { part: "lead", checker: "David" })?.advice).toContain("David (your Checking Technician)");
+    expect(stageAdvice("completed", "technician", true, { part: "lead", checker: "David" })?.advice).toContain("Your Checking Technician, David, checks and endorses it");
     expect(stageAdvice("in_progress", "technician", true, { part: "none", lead: "Chandra" })?.advice).toContain("You are not named on this job");
     const tour = workOrderTour("completed", "technician", true, true, { part: "checker", lead: "Chandra" }).map((step) => step.title);
     expect(tour).toContain("6 · Endorse as authentic");
@@ -471,7 +472,7 @@ describe("F2-35 the timeline, the Steps box and Ollie point to the same next ste
     expect(page).not.toContain('"the named Checking Technician"');
     const todo = [{ label: "Confirm the cost record", href: "#actual-cost-heading" }, { label: "Submit Physical Completion for review", href: "#execution-title" }];
     const titles = workOrderTour("in_progress", "technician", true, true, { part: "lead", todo }).map((step) => step.title);
-    expect(titles[1]).toBe("2 · Your steps: 1 left before Submit");
+    expect(titles[1]).toBe("2 · One step to do before you can submit");
     expect(titles[2]).toBe("3 · Confirm the cost record");
     expect(titles).not.toContain("2 · After photos");
     expect(titles).toContain("The equipment (for reference)");
@@ -541,5 +542,154 @@ describe("F2-40 the walk-through ends with what happens next", () => {
     expect(panel).toContain('title: "What happens next"');
     expect(panel).toContain("withNextStep(workOrderTour(");
     expect(workOrderTour("completed", "technician", true, false, { part: "lead" }).find((s) => s.title === "2 · Checking Technician checks")?.fallback).toBeTruthy();
+  });
+});
+
+/** F2-41 (owner, 6 Dec 2026): "include the personnel's respective emails and remove WhatsApp". */
+describe("F2-41 Our team shows email, not WhatsApp", () => {
+  it("lists each person's email with Send email and no WhatsApp button", () => {
+    const team = read("app/facility-team/page.tsx");
+    expect(team).toContain('data-testid="staff-email"');
+    expect(team).toContain('data-testid="email-staff"');
+    expect(team).not.toContain("MessageStaff");
+    expect(read("lib/facility-team.ts")).toContain("email: p.email ?? null");
+  });
+});
+
+/** F2-42 (owner, 6 Dec 2026, FW-2026-0051): Submit was red and Ollie said every step was done, but the database refused:
+ *  the costing had been confirmed by an earlier Lead Technician. And the saved work record's button was still bright blue. */
+describe("F2-42 costing confirmed by an earlier Lead does not count, and the page says so", () => {
+  it("lists it as outstanding, keeps Submit locked, and words Ollie's count plainly", () => {
+    expect(page).toContain("costConfirmedBy !== order.assigned_technician_id");
+    expect(page).toContain("Actual costing was confirmed by an earlier Lead Technician, not by you");
+    expect(page).toContain('done: Boolean(order.actual_costs_confirmed_at) && !costConfirmedByOther');
+    expect(read("components/work-orders/work-order-actions.tsx")).toContain("Physical Completion: change the saved work record");
+    expect(read("components/work-orders/work-order-actions.tsx")).toContain('if (/Actual costing/.test(item)) return "#actual-cost-heading";');
+    const none = workOrderTour("in_progress", "technician", true, true, { part: "lead", todo: [{ label: "Submit Physical Completion for review", href: "#execution-title" }] }).map((s) => s.title);
+    expect(none[1]).toBe("2 · All steps done: ready to submit");
+  });
+});
+
+/** F2-43 (owner, 6 Dec 2026): "You shouldn't highlight the Confirm button while still waiting for the cost to come in. One thing at a time." */
+describe("F2-43 Confirm Actual Costing waits for the final charge", () => {
+  it("greys out Confirm until the Final Cost Reconciliation is saved, and orders the steps the same everywhere", () => {
+    const editor = read("components/work-orders/actual-cost-editor.tsx");
+    expect(editor).toContain("disabled={busy || rowsTyped || Boolean(waitingFor)}");
+    expect(editor).toContain("{actionNeeded && !waitingFor &&");
+    expect(read("components/work-orders/release-one-workspace.tsx")).toContain("!finalCostSaved?\"save the Final Cost Reconciliation below");
+    expect(page.indexOf('label: "Final Cost Reconciliation: price unchanged, or variation order"')).toBeLessThan(page.indexOf('label: "Confirm the cost record"'));
+    expect(page.indexOf('"Final Cost Reconciliation has not been saved')).toBeLessThan(page.indexOf('"Actual costing not confirmed'));
+  });
+});
+
+/** F2-44 (owner, 6 Dec 2026): "provide the Cost Summary link below Submit Physical Completion". */
+describe("F2-44 the way to the cost is right under Submit", () => {
+  it("shows Go to Cost Summary under the locked Submit and under the cost refusal", () => {
+    const actions = read("components/work-orders/work-order-actions.tsx");
+    expect(actions).toContain('data-testid="go-cost-summary"');
+    expect(actions).toContain('data-testid="error-go-cost-summary"');
+    expect(actions).toContain("Not submitted: the cost is not confirmed by you, the Lead Technician, yet.");
+  });
+});
+
+/** F2-45 (owner, 6 Dec 2026, as Hari Nair): "Ollie could not bring me to Cost Summary … please make it smarter." */
+describe("F2-45 Ollie takes you to the part of the page you ask for", () => {
+  it("recognises the place and offers Take me there", () => {
+    expect(placeAsked("bring me to Cost Summary")?.ids[0]).toBe("actual-cost-heading");
+    expect(placeAsked("take me to the final cost reconciliation")?.ids[0]).toBe("final-cost-heading");
+    expect(placeAsked("where is the checklist")?.ids[0]).toBe("job-checklist");
+    expect(placeAsked("what is the cost")).toBeNull();
+    expect(placeAsked("bring me to the approval of the Checking Techician")?.ids[0]).toBe("technician-2");
+    expect(placeAsked("how do I change the checking technician")?.ids[0]).toBe("technician-2");
+    expect(placeAsked("take me to approve the work")?.ids[0]).toBe("verification-readiness");
+    const panel = read("components/help/help-panel.tsx");
+    expect(panel).toContain('data-testid="ollie-take-me"');
+    expect(panel).toContain("Take me there ↓");
+    expect(page).toContain('id="workflow-timeline"');
+  });
+});
+
+/** F2-46 (owner, 6 Dec 2026): "Ollie does not know who is the Checking Technician nor the Lead Technician." */
+describe("F2-46 Ollie names this Work Order's Lead and Checking Technician", () => {
+  it("answers who is on the job from the Work Order, and names a checker who has not signed in yet", () => {
+    expect(asksWhoOnJob("Who is the checking technician")).toBe("checker");
+    expect(asksWhoOnJob("Who is the Lead technician")).toBe("lead");
+    expect(asksWhoOnJob("who is on this job")).toBe("both");
+    expect(asksWhoOnJob("how do I endorse")).toBeNull();
+    expect(read("components/help/help-panel.tsx")).toContain('data-testid="ollie-who-on-job"');
+    expect(page).toContain("(has not signed in to FMWorks yet)");
+  });
+});
+
+/** F2-47 (owner, 6 Dec 2026): "This section used to bring me to the next stage … now it has become static." */
+describe("F2-47 the timeline always shows the way to the next step, and says when a job is stuck", () => {
+  it("links to the next step for everyone and flags a Checking Technician who has not signed in", () => {
+    expect(page).toContain('data-testid="timeline-show-next"');
+    expect(page).toContain('data-testid="timeline-checker-stuck"');
+    expect(page).toContain("const checkerNotSignedIn = Boolean(secondTechnicianId) && !nameById.has(String(secondTechnicianId));");
+  });
+});
+
+/** F2-48 (owner, 6 Dec 2026): "Everyone in the team needs to be aware who is responsible for which work order … link to the person responsible when asked." */
+describe("F2-48 Ollie names who is responsible on the Work Order and links each person", () => {
+  it("lists Lead, Checking Technician, Raised by and the duty Supervisor, each linked to Our team", () => {
+    expect(asksWhoOnJob("who is responsible for this work order")).toBe("both");
+    const panel = read("components/help/help-panel.tsx");
+    expect(panel).toContain("/facility-team#person-${p.id}");
+    expect(page).toContain('part: "Duty Supervisor now (approves and reviews)"');
+    expect(read("app/facility-team/page.tsx")).toContain("id={`person-${person.id}`}");
+  });
+});
+
+/** F2-49 (owner, 6 Dec 2026, as Supervisor): "didn't tell me what to do to select the Checking Technician". */
+describe("F2-49 Verification readiness leads to changing the Checking Technician", () => {
+  it("names the checker, says he never signed in, and links to Change", () => {
+    const actions = read("components/work-orders/work-order-actions.tsx");
+    expect(actions).toContain('data-testid="readiness-checker"');
+    expect(actions).toContain("Change the Checking Technician ↓");
+    expect(page).toContain("checkerInfo={{ name: secondTechnicianName, notSignedIn: checkerNotSignedIn");
+  });
+});
+
+/** F2-50 (owner, 6 Dec 2026): the Job Completion Report did not say the Checking Technician had not endorsed it. */
+describe("F2-50 the Job Completion Report says what is still open", () => {
+  it("shows Not yet endorsed with the checker's name, and a Still to be done list", () => {
+    const report = read("app/work-orders/[id]/report/page.tsx");
+    expect(report).toContain('data-testid="report-not-endorsed"');
+    expect(report).toContain('data-testid="report-outstanding"');
+    expect(report).toContain('"Checking Technician (not yet endorsed)"');
+    expect(report).toContain("Recommended action (by the Technician): ");
+  });
+});
+
+/** F2-51 (owner, 6 Dec 2026): Farid Ismail was missing from the Checking Technician list with no reason, and a wrong
+ *  pick was saved at once. */
+describe("F2-51 the Technician pickers show everyone and confirm a change", () => {
+  it("greys out Technicians who have not signed in, and asks to confirm before replacing the person named", () => {
+    const picker = read("components/work-orders/technician-picker.tsx");
+    expect(picker).toContain("has not signed in to FMWorks yet (cannot be chosen)");
+    expect(picker).toContain('data-testid="picker-confirm"');
+    expect(picker).toContain("if (currentId && confirming !== id) { setConfirming(id); return; }");
+    expect(page).toContain("notReady={notReadyTechnicians} currentName={secondTechnicianName}");
+  });
+});
+
+/** F2-52 (owner, 6 Dec 2026): Eric Wong's notice said "you are Checking Technician" after Gary Ng replaced him. */
+describe("F2-52 a notice says when the reader is no longer on the job", () => {
+  it("marks an old Checking Technician notice as changed", () => {
+    const people = { leadId: "hari", lead: "Hari Nair", checkerId: "gary", checker: "Gary Ng" };
+    expect(supersededPart("work_order_second_technician_named", people, "eric")).toContain("it is now Gary Ng");
+    expect(supersededPart("work_order_second_technician_named", people, "gary")).toBeNull();
+    expect(supersededPart("work_order_technician_assigned", people, "ben")).toContain("no longer the Lead Technician");
+    expect(read("app/notices/page.tsx")).toContain('meaning.text.replace(/^you are /, "you were named ")');
+  });
+});
+
+/** F2-53 (owner, 6 Dec 2026, FW-2026-0051 Closed): "Who is required to fill in this section?" on a closed job. */
+describe("F2-53 a finished Work Order says there is nothing more to fill in and links the report", () => {
+  it("hides Before you finish after the work and links the Job Completion Report", () => {
+    const actions = read("components/work-orders/work-order-actions.tsx");
+    expect(actions).toContain('{["assigned", "in_progress"].includes(props.status) && <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-950">');
+    expect(actions).toContain('data-testid="finished-nothing-to-do"');
   });
 });

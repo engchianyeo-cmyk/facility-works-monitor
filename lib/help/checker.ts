@@ -32,3 +32,19 @@ export function checkerSummary(answer: CheckerAnswer): string {
   if (answer.partner) parts.push(`Your shift partner ${answer.partner.when} is ${answer.partner.name}, who is usually the one named.`);
   return parts.join(" ");
 }
+
+/**
+ * Owner, 6 Dec 2026 (F2-46): on a Work Order, "Who is the Checking Technician?" / "Who is the Lead Technician?" /
+ * "who is on this job" is answered with this Work Order's own people, not the facility staff list.
+ */
+export function asksWhoOnJob(question: string): "lead" | "checker" | "both" | null {
+  const q = question.toLowerCase();
+  if (!/\b(who|whom|name|named|responsible)\b/.test(q)) return null;
+  if (/responsible|in charge|who (is|are) (on|doing|handling|working)|people on|team on/.test(q) && !/checking|checker|lead/.test(q)) return "both";
+  const lead = /lead|assigned|doing (the|this) (job|work)|does the work|in charge/.test(q);
+  const checker = /checking|checker|endorse|second technician|technician\s*2\b|checks/.test(q);
+  if (lead && checker) return "both";
+  if (lead) return "lead";
+  if (checker) return "checker";
+  return /on (this|the) (job|work order)|this job|this work order/.test(q) ? "both" : null;
+}

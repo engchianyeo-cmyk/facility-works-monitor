@@ -65,6 +65,14 @@ export default async function JobReportPage({ params }: { params: Promise<{ id: 
   ]);
   const names = new Map(((people.data ?? []) as Array<{ id: string; display_name: string }>).map((p) => [p.id, p.display_name]));
   const who = (pid: string | null | undefined, fallback = "—") => (pid && names.get(pid)) || fallback;
+  // Owner, 6 Dec 2026 (F2-50): the report says plainly whether the Checking Technician has endorsed, and names him even
+  // before his first sign-in (the staff directory lists only people who have signed in).
+  let checkerName: string | null = o.second_technician_id ? names.get(o.second_technician_id) ?? null : null;
+  if (o.second_technician_id && !checkerName) {
+    const { data: cp } = await createAdminClient().from("profiles").select("display_name").eq("id", o.second_technician_id).maybeSingle();
+    const n = (cp as { display_name?: string | null } | null)?.display_name;
+    checkerName = n ? `${n} (has not signed in to FMWorks yet)` : "named, but has not signed in to FMWorks yet";
+  }
   const events = (eventsResult.data ?? []) as ReportEvent[];
   const byWhom = (e: ReportEvent | null) => e ? (e.user_id && names.get(e.user_id)) || e.actor || "—" : "—";
   const approvedEvent = firstEvent(events, { to: "approved" }) ?? firstEvent(events, { action: "work_order_approved" });
@@ -84,6 +92,13 @@ export default async function JobReportPage({ params }: { params: Promise<{ id: 
   const duty = (dutyResult && !dutyResult.error ? dutyResult.data : null) as { shift?: string; shift_date?: string; crew?: string | null; supervisor?: { name?: string | null } } | null;
 
   const endorsements = (endorsementsResult.data ?? []) as Array<{ stage: string; endorsed_by: string; statement: string; endorsed_at: string; checklist: { checks?: string[] } | null }>;
+  const reviewEndorsed = endorsements.some((e) => e.stage === "review");
+  // F2-50: what is still open, in order, so the report never reads as finished when it is not.
+  const outstanding: string[] = [
+    ...(o.status === "completed" && !reviewEndorsed ? [`Checking Technician's endorsement${checkerName ? ` (${checkerName})` : " (none named yet)"}`] : []),
+    ...(o.status === "completed" ? ["Approval as Completed by the Approver"] : []),
+    ...(["assigned", "in_progress"].includes(o.status) ? ["Physical Completion by the Lead Technician", "Checking Technician's endorsement", "Approval as Completed by the Approver"] : []),
+  ];
   const evidence = (evidenceResult.data ?? []) as Array<{ id: string; category: string | null; original_filename: string; content_type: string | null; description: string | null; uploaded_by: string; uploaded_at: string; storage_path: string }>;
   // Pictures are shown small; the signed links are made only for files this person can already see (read above under their own access).
   const pictures = new Map<string, string>();
@@ -127,7 +142,7 @@ export default async function JobReportPage({ params }: { params: Promise<{ id: 
         </div>
       </header>
 
-      <p role="status" className={`rounded-lg border-2 p-4 text-base font-bold ${tone}`}>{outcome.text}</p>
+      <p role="status" className={`rounded-lg border-2 p-4 text-base font-bold ${tone}`}>{outcome.text}{outstanding.length > 0 && <span className="mt-1 block text-sm font-semibold">Not finished yet: {outstanding.join("; ")}.</span>}</p>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Kpi label="Work done" value={workEnd ? day(workEnd) : "—"} sub={o.due_date ? `Due ${day(o.due_date)}` : undefined} />
@@ -151,7 +166,7 @@ export default async function JobReportPage({ params }: { params: Promise<{ id: 
       <Section n={2} title="People">
         <dl className="grid gap-3 sm:grid-cols-3">
           <Field label={o.assigned_vendor_id ? "Contractor" : "Lead Technician (did the work)"} value={leadName} />
-          <Field label="Checking Technician (checked and endorsed)" value={who(o.second_technician_id, "Not named")} />
+          <Field label={reviewEndorsed ? "Checking Technician (checked and endorsed)" : "Checking Technician (not yet endorsed)"} value={checkerName ?? "Not named yet"} />
           <Field label="Supervisor on duty during the work" value={duty?.supervisor?.name ? `${duty.supervisor.name}${duty.shift ? ` (${duty.shift} shift${duty.crew ? `, crew ${duty.crew}` : ""})` : ""}` : "Not on the Duty roster"} />
           <Field label="Raised by" value={who(o.requested_by, byWhom(raisedEvent))} />
           <Field label="Approved to proceed by" value={approvedEvent ? `${byWhom(approvedEvent)}, ${when(approvedEvent.created_at)}` : "—"} />
@@ -209,7 +224,7 @@ export default async function JobReportPage({ params }: { params: Promise<{ id: 
       </Section>
 
       <Section n={7} title="Sign-offs">
-        {endorsements.length === 0 ? <p className="text-sm text-slate-600">Not endorsed.</p> : endorsements.map((e, i) => <div key={i} className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm">
+        {endorsements.length === 0 ? <p className="rounded-lg border-2 border-amber-400 bg-amber-50 p-3 text-sm font-semibold text-amber-950" data-testid="report-not-endorsed">Not yet endorsed. {o.status === "completed" ? `Waiting for the Checking Technician${checkerName ? `, ${checkerName}` : " (not named yet)"}, to check and endorse it; then the Approver approves it as Completed.` : "The Checking Technician endorses after the work is submitted."}</p> : endorsements.map((e, i) => <div key={i} className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm">
           <p className="font-bold text-emerald-900">Endorsed by {who(e.endorsed_by)} (Checking Technician) · {when(e.endorsed_at)}</p>
           <p className="mt-1 text-slate-800">“{e.statement}”</p>
           {(e.checklist?.checks ?? []).length > 0 && <ul className="mt-1 text-slate-700">{(e.checklist?.checks ?? []).map((c) => <li key={c}>✓ {CHECK_SHORT[c] ?? c.replaceAll("_", " ")}</li>)}</ul>}
@@ -227,7 +242,8 @@ export default async function JobReportPage({ params }: { params: Promise<{ id: 
       </Section>
 
       <Section n={9} title="Follow-up">
-        <p className="text-sm text-slate-800"><span className="font-semibold">Recommended action: </span>{o.recommended_action?.trim() || "None recorded."}</p>
+        <p className="text-sm text-slate-800"><span className="font-semibold">Recommended action (by the Technician): </span>{o.recommended_action?.trim() || "None recorded."}</p>
+        {outstanding.length > 0 && <div className="mt-2 rounded-lg border-2 border-amber-400 bg-amber-50 p-3 text-sm text-amber-950" data-testid="report-outstanding"><p className="font-bold">Still to be done on this Work Order:</p><ol className="mt-1 list-decimal pl-5">{outstanding.map((item) => <li key={item}>{item}</li>)}</ol></div>}
         {followUpOrders.length > 0 && <ul className="mt-2 space-y-1 text-sm">{followUpOrders.map((f) => <li key={f.id}>• <Link href={`/work-orders/${f.id}`} className="font-semibold text-blue-800 underline print:no-underline">{f.work_order_number ?? "Draft"}</Link> {f.title} — {statusWord(f.status)}</li>)}</ul>}
       </Section>
 

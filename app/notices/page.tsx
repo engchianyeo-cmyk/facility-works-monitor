@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentIdentity } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { currentNoticeIds, noticeText, pmModeNoticeText, waitingForReader, PEOPLE_EVENTS, whoLine } from "@/lib/notices";
+import { currentNoticeIds, noticeText, pmModeNoticeText, supersededPart, waitingForReader, PEOPLE_EVENTS, whoLine } from "@/lib/notices";
 import { workOrderStatusLabel } from "@/lib/product-terminology";
 import NoticesList, { type NoticeItem } from "@/components/notices/notices-list";
 import { emailStatusLabel } from "@/lib/notifications/email-rules";
@@ -85,10 +85,13 @@ export default async function MyNoticesPage({ searchParams }: { searchParams: Pr
     }
     const order = row.work_order_id ? orderOf.get(row.work_order_id) : undefined;
     const meaning = noticeText(row.event_type);
+    const jobPeople = order ? { leadId: order.assigned_technician_id, lead: order.assigned_technician_id ? nameOf.get(order.assigned_technician_id) ?? null : null,
+      checkerId: order.second_technician_id ?? null, checker: order.second_technician_id ? nameOf.get(order.second_technician_id) ?? null : null } : null;
+    const superseded = jobPeople ? supersededPart(row.event_type, jobPeople, identity.userId) : null;
     return {
       id: row.id, ids, repeats: ids.length, createdAt: row.created_at, read, emailStatus,
       workOrderId: row.work_order_id, workOrderLabel: order ? `${order.work_order_number ?? ""} ${order.title}`.trim() : "Work Order",
-      text: order && PEOPLE_EVENTS.includes(row.event_type)
+      text: superseded ? `${meaning.text.replace(/^you are /, "you were named ")} — ${superseded}` : order && PEOPLE_EVENTS.includes(row.event_type)
         ? [meaning.text, whoLine({ leadId: order.assigned_technician_id, lead: order.assigned_technician_id ? nameOf.get(order.assigned_technician_id) ?? null : null,
             checkerId: order.second_technician_id ?? null, checker: order.second_technician_id ? nameOf.get(order.second_technician_id) ?? null : null }, identity.userId)].filter(Boolean).join(" — ")
         : meaning.text,

@@ -45,9 +45,12 @@ function todoText(label: string, inHouse: boolean): string {
 
 function leadTodoSteps(todo: Array<{ label: string; href: string }>, inHouse: boolean): TourStep[] {
   const open = todo.filter((item) => !/^Submit Physical Completion/.test(item.label));
-  const steps: TourStep[] = [{ target: { id: "work-completion-steps" }, title: `2 · Your steps: ${open.length} left before Submit`, text: open.length
+  // Owner, 6 Dec 2026: "0 left before Submit" had no meaning; say it in words.
+  const steps: TourStep[] = [{ target: { id: "work-completion-steps" }, title: open.length
+    ? `2 · ${open.length === 1 ? "One step" : `${open.length} steps`} to do before you can submit`
+    : "2 · All steps done: ready to submit", text: open.length
     ? `The blue box Steps to submit lists them in order; done ones are ticked. I'll take you to each open one, starting with: ${open[0].label}. The Workflow timeline's Do this now goes to the same step.`
-    : "Every step is done. Submit Physical Completion is next." }];
+    : "Everything needed is done and ticked in the blue box Steps to submit. The last step is to press Submit Physical Completion in Technician execution; I'll show you where." }];
   todo.forEach((item, index) => steps.push({ target: { id: item.href.replace(/^#/, "") }, fallback: { id: "work-completion-steps" }, title: `${index + 3} · ${item.label}`, text: todoText(item.label, inHouse) }));
   return steps;
 }
@@ -197,4 +200,34 @@ export function asksForGuidance(question: string): boolean {
   return /\b(what (should|do|must|shall|can) i do|what('?s| is) next|next step|what now|walk me|guide me|show me how|step by step|first time|new here|how do i (start|begin)|where do i (start|begin)|help me)\b/i.test(question)
     // Owner, 29 Nov 2026: "What need to be done here?" and other plain ways of asking what this page wants.
     || /\bwhat (need|needs|has|have|must|should|is) (to )?(be )?(done|do)\b|\bwhat to do\b|\bwhat do i (need|have) to\b|\bwhat am i (supposed|meant|expected) to\b|\bhow (do|does) (this|it) work\b|\bhow (do i|to) use (this|it)\b|\b(what is|what's|explain) this( page| screen)?\b|\bwhat (is|are) (this|these) for\b/i.test(question);
+}
+
+/**
+ * Owner, 6 Dec 2026 (F2-45, "bring me to Cost Summary"): a question that names a part of the Work Order page gets a
+ * "Take me there" button. Ids are tried in order; the first one on the page is used.
+ */
+export type PagePlace = { label: string; ids: string[] };
+const PLACES: Array<{ match: RegExp; place: PagePlace }> = [
+  // Owner, 6 Dec 2026: "bring me to the approval of the Checking Techician" (typing slips allowed): the box where a
+  // Supervisor names or changes the Checking Technician comes first; the endorsement box is the fallback.
+  { match: /\b(check(ing|er)?\s*te\w*|checker|second technician|technician\s*2)\b/i, place: { label: "Checking Technician: name or change him (Supervisors), or endorse (the Checking Technician)", ids: ["technician-2", "technician-endorsement"] } },
+  { match: /\b(approve|approval|approving|verification|review the work)\b/i, place: { label: "Approve the work (Verification readiness and the approval buttons)", ids: ["verification-readiness", "execution-title"] } },
+  { match: /\b(cost|costing|price|pricing|confirm actual|actual cost|cost summary|ledger|zero.?cost)\b/i, place: { label: "Cost Summary (Confirm Actual Costing)", ids: ["actual-cost-heading", "cost-summary-heading"] } },
+  { match: /\b(final cost|reconciliation|variation|contractor charge)\b/i, place: { label: "Final Cost Reconciliation", ids: ["final-cost-heading", "cost-summary-heading"] } },
+  { match: /\b(check ?list|readings?)\b/i, place: { label: "Job checklist", ids: ["job-checklist"] } },
+  { match: /\b(photos?|pictures?|evidence|after photo|before photo|upload)\b/i, place: { label: "Evidence (photos)", ids: ["work-order-evidence"] } },
+  { match: /\b(start(ed)? and end(ed)?|work times?|actual times?|start time|end time)\b/i, place: { label: "Actual work times", ids: ["actual-work-times"] } },
+  { match: /\b(endorse|endorsement|checking technician box)\b/i, place: { label: "Checking Technician endorsement", ids: ["technician-endorsement"] } },
+  { match: /\b(submit|physical completion|work record|labour hours|statement)\b/i, place: { label: "Technician execution (Submit Physical Completion)", ids: ["execution-title"] } },
+  { match: /\b(steps|what is left|to.?do)\b/i, place: { label: "Steps to submit", ids: ["work-completion-steps"] } },
+  { match: /\b(drawing|location|layout|star)\b/i, place: { label: "Drawings & Documents (location)", ids: ["drawings-documents-heading", "drawing-markup-heading"] } },
+  { match: /\b(timeline|workflow)\b/i, place: { label: "Workflow timeline", ids: ["workflow-timeline"] } },
+];
+const GO = /\b(bring|take|go|bring me|take me|show me|where('?s| is| are)?|find|open|navigate|jump|scroll|how (do i )?get to|how (do|can) i (change|name|select|choose|approve)|change|select|choose)\b/i;
+
+export function placeAsked(question: string): PagePlace | null {
+  if (!GO.test(question)) return null;
+  // "final cost" before "cost"; otherwise the first match in the list.
+  const ordered = [...PLACES].sort((a, b) => Number(/final|reconciliation|variation|contractor charge/i.test(question) && b.place.label === "Final Cost Reconciliation") - Number(/final|reconciliation|variation|contractor charge/i.test(question) && a.place.label === "Final Cost Reconciliation"));
+  return ordered.find((entry) => entry.match.test(question))?.place ?? null;
 }

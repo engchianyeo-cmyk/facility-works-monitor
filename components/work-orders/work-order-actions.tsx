@@ -47,6 +47,8 @@ type Props = {
   /** UAT 4 Nov 2026: the completion checklist is for the assigned Technician only. */
   assignedToViewer?: boolean;
   approvalReadiness?: { ready: boolean; missing_requirements: string[]; required_authority: string; proposed_cost: number } | null;
+  /** Owner, 6 Dec 2026 (F2-49): who the Checking Technician is, whether he has signed in, and whether this viewer can change him. */
+  checkerInfo?: { name: string | null; notSignedIn: boolean; canChange: boolean } | null;
   verificationReadiness?: { verification_ready: boolean; missing_requirements: string[]; completion_event_found: boolean; legacy_completion_record: boolean; self_verification_reason_required: boolean } | null;
   recordedWork: string | null;
   recordedHours: number | null;
@@ -361,6 +363,15 @@ export default function WorkOrderActions(props: Props) {
             <h3 className="mt-1 font-black">{props.verificationReadiness.legacy_completion_record ? "Legacy completion record — authoritative completion submission missing" : props.verificationReadiness.verification_ready ? "Ready for verification" : "Verification blocked"}</h3>
             {props.verificationReadiness.self_verification_reason_required && <p className="mt-2 text-sm font-bold">Administrator self-verification requires an audited override reason.</p>}
             {props.verificationReadiness.missing_requirements.length > 0 && <ul className="mt-2 list-disc pl-5 text-sm">{props.verificationReadiness.missing_requirements.map((item) => <li key={item}>{item.replaceAll("_", " ")}</li>)}</ul>}
+            {props.verificationReadiness.missing_requirements.includes("Second Technician endorsement") && props.checkerInfo && (
+              <div className={`mt-3 rounded-lg border-2 p-3 text-sm ${props.checkerInfo.notSignedIn ? "border-red-500 bg-red-50 text-red-900" : "border-violet-300 bg-white text-slate-800"}`} data-testid="readiness-checker">
+                <p className="font-bold">{props.checkerInfo.name ? <>Waiting for the Checking Technician: {props.checkerInfo.name}.</> : "No Checking Technician is named yet."}</p>
+                {props.checkerInfo.notSignedIn && <p className="mt-1">He has never signed in to FMWorks, so he cannot endorse it.</p>}
+                {props.checkerInfo.canChange
+                  ? <a href="#technician-2" data-testid="readiness-change-checker" className="mt-2 flex min-h-11 items-center justify-center rounded-lg bg-violet-700 px-4 font-black text-white">{props.checkerInfo.name ? "Change the Checking Technician ↓" : "Name the Checking Technician ↓"}</a>
+                  : props.checkerInfo.notSignedIn && <p className="mt-1">Ask a Supervisor to name another Checking Technician.</p>}
+              </div>
+            )}
           </section>
         )}
         {props.currentRework && (
@@ -415,10 +426,11 @@ export default function WorkOrderActions(props: Props) {
           </section>
         )}
 
-        <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-950">
+        {/* Owner, 6 Dec 2026 (F2-53): this reminder is for the Lead Technician while the work is under way, not on a finished job. */}
+        {["assigned", "in_progress"].includes(props.status) && <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-950">
           <p className="font-black">Before you finish</p>
           <p className="mt-1">Marking work Completed requires a clear work-performed statement, cumulative labour hours, and at least one active After photo or PDF. Before evidence should be added whenever the original condition can be recorded safely.</p>
-        </div>
+        </div>}
 
         {["assigned", "in_progress"].includes(props.status) && props.assignedToViewer && props.completionMissing.length > 0 && !props.formalCompletionAuthority && (
           <section aria-labelledby="submit-missing-title" className="rounded-xl border-2 border-red-500 bg-red-50 p-4 text-red-900">
@@ -428,12 +440,15 @@ export default function WorkOrderActions(props: Props) {
             {/* Owner, 5 Dec 2026: Submit is shown but off until every item above is done, so it cannot be pressed too early. */}
             <button type="button" disabled data-testid="submit-locked" aria-label="Locked until the items above are done" className="mt-3 min-h-12 w-full cursor-not-allowed rounded-xl bg-slate-300 px-5 py-3 text-base font-black text-slate-600">Submit Physical Completion</button>
             <p className="mt-1 text-xs font-semibold">Turns on when every item above is done.</p>
+            {/* Owner, 6 Dec 2026 (F2-44): the way to the cost, right under Submit. */}
+            {props.completionMissing.some((item) => /Actual costing/.test(item)) && <a href="#actual-cost-heading" data-testid="go-cost-summary" className="mt-3 flex min-h-12 w-full items-center justify-center rounded-xl bg-blue-700 px-5 py-3 text-base font-black text-white hover:bg-blue-800">Go to Cost Summary: press Confirm Actual Costing ↓</a>}
           </section>
         )}
 
         {props.canRecordWork && (
-          <button type="button" disabled={blocked} onClick={() => setInteraction("record_work")} className={`min-h-12 w-full rounded-xl px-5 py-3 text-base font-black text-white disabled:opacity-50 ${workRecordNeeded ? "bg-red-600 hover:bg-red-700" : "bg-blue-700"}`}>
-            Physical Completion
+          <button type="button" disabled={blocked} onClick={() => setInteraction("record_work")} className={`min-h-12 w-full rounded-xl px-5 py-3 text-base font-black disabled:opacity-50 ${workRecordNeeded ? "bg-red-600 text-white hover:bg-red-700" : "border-2 border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>
+            {/* Owner, 6 Dec 2026 (F2-42): once the work record is saved this is not the next step, so it is a plain button. */}
+            {workRecordNeeded ? "Physical Completion" : "Physical Completion: change the saved work record"}
           </button>
         )}
         {workRecordNeeded && workRecordFormOpen && (
@@ -495,7 +510,7 @@ export default function WorkOrderActions(props: Props) {
             {returnAction.label}
           </button>
         ) : decisionActions.length === 0 && !props.canRecordWork && !(props.formalCompletionAuthority && ["assigned", "in_progress"].includes(props.status)) && (
-          <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">{props.status === "draft" && !props.canEdit ? "Nothing for you to do yet. This Work Order is still a Draft. Once it is submitted, the approval button appears here in red for the Approver." : props.waitingFor ? `Nothing for you to do here now. Waiting for ${props.waitingFor}.` : "No workflow action is currently available for your role and this Work Order state."}</p>
+          <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">{props.status === "draft" && !props.canEdit ? "Nothing for you to do yet. This Work Order is still a Draft. Once it is submitted, the approval button appears here in red for the Approver." : props.waitingFor ? `Nothing for you to do here now. Waiting for ${props.waitingFor}.` : ["reviewed", "closed"].includes(props.status) ? <span data-testid="finished-nothing-to-do">This Work Order is {props.status === "closed" ? "closed" : "approved as Completed"}: nothing more to fill in, for anyone. Everything recorded is kept. <a href={`/work-orders/${props.id}/report`} className="font-bold text-teal-800 underline">Open the Job Completion Report →</a></span> : props.status === "cancelled" ? "This Work Order was cancelled: nothing to fill in." : "No workflow action is currently available for your role and this Work Order state."}</p>
         )}
 
         {workRecordFormOpen && (
@@ -613,7 +628,8 @@ export default function WorkOrderActions(props: Props) {
           </div>
         )}
 
-        {error && <div id="execution-error" role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800">{error}</div>}
+        {error && <div id="execution-error" role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800">{/cost ledger/i.test(error) ? "Not submitted: the cost is not confirmed by you, the Lead Technician, yet." : error}
+          {/cost ledger/i.test(error) && <a href="#actual-cost-heading" data-testid="error-go-cost-summary" className="mt-2 flex min-h-11 items-center justify-center rounded-lg bg-blue-700 px-4 font-black text-white">Go to Cost Summary: press Confirm Actual Costing ↓</a>}</div>}
         {message && refreshingFrom === null && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">{message}</div>}
       </div>
     </section>

@@ -196,9 +196,10 @@ describe("Tell the assigned Technician on WhatsApp (UAT 1 Dec 2026)", () => {
   });
 });
 
-describe("Message a colleague on WhatsApp from Our team (UAT 1 Dec 2026)", () => {
-  it("adds a message box to each colleague and opens WhatsApp with it", async () => {
-    expect(readFileSync("app/facility-team/page.tsx", "utf8")).toContain("<MessageStaff");
+describe("Contact a colleague from Our team (UAT 1 Dec 2026; email instead of WhatsApp, owner 6 Dec 2026)", () => {
+  it("shows Send email (not WhatsApp) and still formats numbers for the on-hold WhatsApp option", async () => {
+    expect(readFileSync("app/facility-team/page.tsx", "utf8")).not.toContain("<MessageStaff");
+    expect(readFileSync("app/facility-team/page.tsx", "utf8")).toContain("Send email");
     const { whatsappNumber } = await import("@/components/facility-team/message-staff");
     expect(whatsappNumber("9123 4567")).toBe("6591234567");
     expect(whatsappNumber("+65 8123 4567")).toBe("6581234567");

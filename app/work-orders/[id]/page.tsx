@@ -41,6 +41,7 @@ import { assetReferenceLabel } from "@/lib/assets/presentation";
 import { canLinkWorkOrderAsset, type AssetSummary } from "@/lib/assets/types";
 import { operationalLabel, roleLabel, workOrderStatusLabel } from "@/lib/product-terminology";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, isAdminConfigured } from "@/lib/supabase/admin";
 import { buildWorkOrderDecisionModel, safeHumanLabel } from "@/lib/work-orders/decision-header";
 import { authorizedExecutionActions } from "@/lib/work-orders/execution-interaction";
 import { TakeOverJob } from "@/components/work-orders/take-over-job";
@@ -265,15 +266,21 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const checklistLeft = missingCount(checklist.items, checklist.results);
   const canRecordChecklist = ["assigned", "in_progress"].includes(status)
     && (order.assigned_technician_id === identity.userId || ["supervisor", "facility_manager", "approver", "administrator"].includes(identity.role));
+  const costConfirmedBy = (order as { actual_costs_confirmed_by?: string | null }).actual_costs_confirmed_by ?? null;
+  const costConfirmedByOther = Boolean((order as { actual_costs_confirmed_at?: string | null }).actual_costs_confirmed_at) && Boolean(order.assigned_technician_id) && costConfirmedBy !== order.assigned_technician_id;
   const completionMissing = [
     checklistLeft > 0 ? `Job checklist: ${checklistLeft} item${checklistLeft === 1 ? "" : "s"} not yet recorded.` : null,
-    !String(order.completion_notes ?? "").trim() ? "Work-performed statement has not been recorded." : null,
-    order.actual_labour_hours === null || Number(order.actual_labour_hours) < 0 ? "Valid cumulative labour hours have not been recorded." : null,
     !hasActiveAfterEvidence ? "At least one active After photo or PDF is required." : null,
-    // Owner, 5 Dec 2026 (FW-2026-0051 "Failed - retry required"): Submit stays off until the costing is confirmed.
-    !(order as { actual_costs_confirmed_at?: string | null }).actual_costs_confirmed_at ? "Actual costing not confirmed: in Cost Summary press Confirm Actual Costing (also when there is no cost)." : null,
+    // Owner, 6 Dec 2026 (F2-43): same order as the Steps box, so the timeline's Do this now points to the same step.
     quotationPackageRequired && approvedBudget !== null && (!savedFinalCost || savedFinalCost.status === "draft") ? "Final Cost Reconciliation has not been saved (price unchanged, or variation order with the revised quotation)." : null,
     quotationPackageRequired && approvedBudget !== null && savedFinalCost?.variation_order === true && revisedQuotationCount === 0 ? "The contractor's revised quotation for the variation order has not been attached." : null,
+    // Owner, 5 Dec 2026 (FW-2026-0051 "Failed - retry required"): Submit stays off until the costing is confirmed.
+    !(order as { actual_costs_confirmed_at?: string | null }).actual_costs_confirmed_at ? "Actual costing not confirmed: in Cost Summary press Confirm Actual Costing (also when there is no cost)." : null,
+    // Owner, 6 Dec 2026 (F2-42): the database accepts the costing only when the Lead Technician who submits confirmed it
+    // himself. A confirmation by an earlier Lead (before a take-over or reassignment) no longer counts; say so.
+    costConfirmedByOther ? "Actual costing was confirmed by an earlier Lead Technician, not by you: in Cost Summary press Confirm Actual Costing again (the current Lead Technician must confirm it)." : null,
+    !String(order.completion_notes ?? "").trim() ? "Work-performed statement has not been recorded." : null,
+    order.actual_labour_hours === null || Number(order.actual_labour_hours) < 0 ? "Valid cumulative labour hours have not been recorded." : null,
   ].filter((item): item is string => Boolean(item));
   const completionHref = (item: string) => item.startsWith("Job checklist") ? "#job-checklist" : /After photo/.test(item) ? "#work-order-evidence"
     : /Actual costing/.test(item) ? "#actual-cost-heading" : /Final Cost|revised quotation/.test(item) ? "#final-cost-heading" : "#execution-title";
@@ -322,7 +329,19 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const nameById = new Map(people.map((person) => [person.id, person.name]));
   // D-49 (10 Nov 2026): the named Checking Technician (independent checker), if any.
   const secondTechnicianId = (order as { second_technician_id?: string | null }).second_technician_id ?? null;
-  const secondTechnicianName = secondTechnicianId ? nameById.get(secondTechnicianId) ?? "a Technician who has not signed in to FMWorks yet (the Supervisor can name another)" : null;
+  // Owner, 6 Dec 2026 (F2-46): name the Checking Technician even before his first sign-in (the staff directory lists only
+  // people who have signed in), and say plainly that he has not signed in yet.
+  let secondTechnicianName: string | null = null;
+  if (secondTechnicianId) {
+    secondTechnicianName = nameById.get(secondTechnicianId) ?? null;
+    if (!secondTechnicianName && isAdminConfigured()) {
+      const { data: checkerProfile } = await createAdminClient().from("profiles").select("display_name").eq("id", secondTechnicianId).maybeSingle();
+      const checkerName = (checkerProfile as { display_name?: string | null } | null)?.display_name ?? null;
+      secondTechnicianName = checkerName ? `${checkerName} (has not signed in to FMWorks yet)` : null;
+    }
+    secondTechnicianName ??= "a Technician who has not signed in to FMWorks yet (the Supervisor can name another)";
+  }
+  const checkerNotSignedIn = Boolean(secondTechnicianId) && !nameById.has(String(secondTechnicianId));
   const isNamedT2 = Boolean(secondTechnicianId) && identity.userId === secondTechnicianId;
   const endorsements: Endorsement[] = (endorsementResult.error ? [] : (endorsementResult.data ?? []) as Array<{ id: string; stage: "submission" | "review"; endorsed_by: string; statement: string; endorsed_at: string; checklist?: { checks?: string[]; award_basis_note?: string | null } | null }>)
     .map((row) => ({ id: row.id, stage: row.stage, endorser: nameById.get(row.endorsed_by) ?? "Technician", statement: row.statement, endorsed_at: row.endorsed_at, checks: row.checklist?.checks ?? [], awardBasis: row.checklist?.award_basis_note ?? null }));
@@ -452,6 +471,9 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
     ? [...facilityTeam.tiers, ...facilityTeam.side].filter((tier) => tier.role !== "finance").map((tier) => ({
         title: tier.title, people: tier.people.map((p) => ({ id: p.id, name: p.name, role: tier.role, post: p.post ?? null, ready: readyIds.has(p.id) })) }))
     : null;
+  // F2-51: the facility's Technicians who have never signed in (not offered by the database), shown greyed in the pickers.
+  const notReadyTechnicians = (facilityTeam?.tiers.find((tier) => tier.role === "technician")?.people ?? [])
+    .filter((p) => !facilityTechnicians.some((t) => t.id === p.id)).map((p) => ({ id: p.id, name: p.name }));
   const leadOnDutyNow = Boolean(duty && order.assigned_technician_id && duty.technicians.some((t) => t.id === order.assigned_technician_id));
   const takeOverAllowed = canTakeOver({
     role: identity.role, actorId: identity.userId, status, assignedTechnicianId: order.assigned_technician_id,
@@ -609,11 +631,12 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
     ...(checklist.items.length > 0 ? [{ label: "Fill in the job checklist", done: checklistLeft === 0, href: "#job-checklist", note: checklistLeft > 0 ? `${checklistLeft} item${checklistLeft === 1 ? "" : "s"} not yet recorded.` : undefined }] : []),
     { label: "Add After photos of the finished work", done: hasActiveAfterEvidence, href: "#work-order-evidence" },
     { label: "Enter when the work actually started and ended", done: Boolean(actualTimes.started && actualTimes.ended), href: "#actual-work-times" },
-    { label: "Confirm the cost record", done: Boolean(order.actual_costs_confirmed_at), href: "#actual-cost-heading", note: contractorPackage ? "Itemised lines are optional; confirm even if there are none." : undefined },
     ...(contractorPackage ? [
       { label: "Final Cost Reconciliation: price unchanged, or variation order", done: Boolean(savedFinalCost && savedFinalCost.status !== "draft"), href: "#final-cost-heading" },
       ...(savedFinalCost?.variation_order === true ? [{ label: "Attach the contractor's revised quotation", done: revisedQuotationCount > 0, href: "#final-cost-heading" }] : []),
     ] : []),
+    // Owner, 6 Dec 2026 (F2-43): one thing at a time; for contractor work the final charge comes in before the cost is confirmed.
+    { label: "Confirm the cost record", done: Boolean(order.actual_costs_confirmed_at) && !costConfirmedByOther, href: "#actual-cost-heading", note: contractorPackage ? "Itemised lines are optional; confirm even if there are none." : undefined },
     { label: "Record the work done (statement and labour hours)", done: Boolean(String(order.completion_notes ?? "").trim()) && order.actual_labour_hours !== null && order.actual_labour_hours !== undefined, href: "#execution-title" },
     { label: "Submit Physical Completion for review", done: false, href: "#execution-title", note: completionMissing.length ? `Still needed: ${completionMissing.length} item${completionMissing.length === 1 ? "" : "s"} above.` : "Everything is ready." },
   ];
@@ -672,6 +695,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const actionsEl = (
       <WorkOrderActions
         id={id}
+        checkerInfo={{ name: secondTechnicianName, notSignedIn: checkerNotSignedIn, canChange: canSetSecondTechnician(identity.role, status) }}
         reference={order.work_order_number}
         title={order.title}
         location={location}
@@ -755,6 +779,12 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       <HelpContext id={id} reference={order.work_order_number ?? "Work Order"} status={status} inHouse={Boolean(order.in_house_work)} missing={draftMissing.map(String)} checklist={checklist.items.length > 0}
         part={order.assigned_technician_id === identity.userId ? "lead" : secondTechnicianId && secondTechnicianId === identity.userId ? "checker" : ["supervisor", "facility_manager", "approver", "administrator"].includes(identity.role) ? "approver" : order.requested_by === identity.userId ? "raiser" : "none"}
         lead={resolvedAssignee ?? undefined} checker={secondTechnicianName ?? undefined}
+        people={[
+          { part: "Lead Technician (does the work)", name: resolvedAssignee ?? "not assigned yet", id: order.assigned_technician_id ?? null },
+          { part: "Checking Technician (checks and endorses)", name: secondTechnicianName ?? "not named yet", id: secondTechnicianId },
+          { part: "Raised by", name: order.pm_occurrence_id ? "Maintenance plan (automatic)" : (order.requested_by ? nameById.get(order.requested_by) ?? "not recorded" : "not recorded"), id: order.pm_occurrence_id ? null : order.requested_by ?? null },
+          ...(duty?.supervisor?.name ? [{ part: "Duty Supervisor now (approves and reviews)", name: duty.supervisor.name, id: duty.supervisor.id }] : []),
+        ]}
         todo={["assigned", "in_progress"].includes(status) && order.assigned_technician_id === identity.userId ? completionSteps.filter((step) => !step.done).map((step) => ({ label: step.label, href: step.href })) : undefined} />
 
       <WorkOrderDecisionHeader
@@ -793,7 +823,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       {financeSummaryEl}
 
       <section className="rounded-xl border border-slate-200 bg-white p-5">
-        <h2 className="mb-4 font-semibold">Workflow timeline</h2>
+        <h2 id="workflow-timeline" className="mb-4 font-semibold">Workflow timeline</h2>
         {nextResponsibility && <div role="status" className={`mb-4 flex flex-wrap items-center gap-3 rounded-lg p-4 ${nextResponsibility.viewerIsResponsible ? "border-4 border-red-600 bg-red-50" : "border-2 border-amber-400 bg-amber-50"}`}>
           <div className="min-w-0 flex-1">
             <p className={`text-xs font-black uppercase tracking-wide ${nextResponsibility.viewerIsResponsible ? "text-red-700" : "text-amber-800"}`}>{nextResponsibility.viewerIsResponsible ? "Next step — yours" : "Next step — waiting for"}</p>
@@ -801,7 +831,14 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
           </div>
           {nextResponsibility.viewerIsResponsible
             ? <a href={nextResponsibility.href} className="min-h-11 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-black text-white">Go to {nextResponsibility.section} →</a>
-            : <p className="max-w-xs text-sm text-amber-900">Nothing for you to do on this step. When it is your turn, this box turns red with a link.</p>}
+            : <div className="max-w-xs text-sm text-amber-900">
+                <p>Nothing for you to do on this step. When it is your turn, this box turns red with a link.</p>
+                {/* Owner, 6 Dec 2026 (F2-47): the box still takes you to the next stage, even when it is someone else's turn. */}
+                <a href={nextResponsibility.href} data-testid="timeline-show-next" className="mt-2 inline-flex min-h-11 items-center rounded-lg border-2 border-amber-500 bg-white px-3 font-bold text-amber-900">Show me this step ↓</a>
+              </div>}
+          {checkerNotSignedIn && nextKey === "endorse-review" && <p role="alert" data-testid="timeline-checker-stuck" className="basis-full rounded-lg border-2 border-red-500 bg-red-50 p-3 text-sm font-semibold text-red-900">
+            This job cannot move on yet: the named Checking Technician has not signed in to FMWorks. {canSetSecondTechnician(identity.role, status) ? <a href="#technician-2" className="underline">Change the Checking Technician here ↓</a> : `Ask ${duty?.supervisor?.name ? `the duty Supervisor, ${duty.supervisor.name},` : "a Supervisor"} to name another Checking Technician, or ask the named one to sign in.`}
+          </p>}
         </div>}
         {/* Owner, 5 Dec 2026 (F2-33): a cancelled Work Order shows what actually happened: the steps done (and by whom),
             the cancellation (by whom, when, why), and the steps that were never reached, greyed out with no one named. */}
@@ -928,18 +965,18 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         <section className="rounded-xl border border-violet-200 bg-violet-50 p-5">
           <h2 className="font-semibold text-violet-950">Lead Technician (does and records the work)</h2>
           <p className="mb-4 mt-1 text-sm text-violet-800">Required before submission. The Technician witnesses the contractor&apos;s work, uploads evidence and submits the work for review.</p>
-          <TechnicianPicker workOrderId={id} technicians={facilityTechnicians} currentId={order.assigned_technician_id} excludeIds={[secondTechnicianId]} recommendedIds={(duty?.technicians ?? []).map((t) => t.id)} reference={order.work_order_number} title={order.title} />
+          <TechnicianPicker workOrderId={id} technicians={facilityTechnicians} currentId={order.assigned_technician_id} notReady={notReadyTechnicians} currentName={resolvedAssignee} excludeIds={[secondTechnicianId]} recommendedIds={(duty?.technicians ?? []).map((t) => t.id)} reference={order.work_order_number} title={order.title} />
         </section>
       )}
       {(canSetSecondTechnician(identity.role, status) || secondTechnicianId) && (
-        <section id="technician-2" className={`rounded-xl p-5 ${!secondTechnicianId && canSetSecondTechnician(identity.role, status) ? "border-2 border-amber-500 bg-amber-50" : "border border-violet-200 bg-violet-50"}`}>
+        <section id="technician-2" className={`scroll-mt-24 rounded-xl p-5 ${checkerNotSignedIn && canSetSecondTechnician(identity.role, status) ? "border-4 border-red-600 bg-red-50" : !secondTechnicianId && canSetSecondTechnician(identity.role, status) ? "border-2 border-amber-500 bg-amber-50" : "border border-violet-200 bg-violet-50"}`}>
           <h2 className="font-semibold text-violet-950">Checking Technician (independent checker)</h2>
           <p className="mt-1 text-sm text-violet-800">
             {secondTechnicianId
               ? <>Named: <strong>{secondTechnicianName}</strong>. They work with Lead Technician{responsibilityContext.technician1Name ? ` (${responsibilityContext.technician1Name})` : ""}, are copied on this Work Order, and are the only Technician who can check and endorse it.</>
               : <>Not named yet. Name another Technician of this facility now, so they know in advance to work with Lead Technician and are told when the endorsement is due. Until one is named, any other Technician of the facility may endorse.</>}
           </p>
-          {canSetSecondTechnician(identity.role, status) && <div className="mt-4"><TechnicianPicker which="second" workOrderId={id} technicians={facilityTechnicians} currentId={secondTechnicianId} excludeIds={[order.assigned_technician_id, (order as { requested_by?: string | null }).requested_by]} /></div>}
+          {canSetSecondTechnician(identity.role, status) && <div className="mt-4"><TechnicianPicker which="second" workOrderId={id} technicians={facilityTechnicians} currentId={secondTechnicianId} notReady={notReadyTechnicians} currentName={secondTechnicianName} excludeIds={[order.assigned_technician_id, (order as { requested_by?: string | null }).requested_by]} /></div>}
         </section>
       )}
       <CopiedParties workOrderId={id} people={people} selected={copiedIds} canEdit={copiedEditable} groups={copyGroups}

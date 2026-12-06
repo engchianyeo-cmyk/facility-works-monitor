@@ -15,8 +15,10 @@ const typeLabel = (value: string) => COST_TYPES.find(([code]) => code === value)
 const sgd = (value: number) => `S$${value.toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const blankRow = (key: number): DraftRow => ({ key, cost_type: "material", description: "", unit: "", quantity: "1", unit_rate: "" });
 
-export default function ActualCostEditor({ lines, editable, userId, confirmed, busy, onSave, onSaveMany, onDelete, onConfirm, contractorWork = false, actionNeeded = false, inHouse = false }: {
+export default function ActualCostEditor({ lines, editable, userId, confirmed, busy, onSave, onSaveMany, onDelete, onConfirm, contractorWork = false, actionNeeded = false, inHouse = false, waitingFor = null }: {
   lines: ActualCostLine[]; editable: boolean; userId: string; confirmed: boolean; busy: boolean;
+  /** Owner, 6 Dec 2026 (F2-43): what must come in first (e.g. the contractor's final charge); Confirm stays grey until then. */
+  waitingFor?: string | null;
   onSave: (payload: Record<string, unknown>) => Promise<void>; onConfirm: () => Promise<void>;
   /** Saves several lines in one go (e.g. every line of the contractor's revised quotation); resolves true when all were saved. */
   onSaveMany?: (payloads: Record<string, unknown>[]) => Promise<boolean>;
@@ -49,7 +51,7 @@ export default function ActualCostEditor({ lines, editable, userId, confirmed, b
   const confirmLabel = noCostInHouse ? `${confirmed ? "Reconfirm" : "Confirm"} Actual Costing: no cost, in-house work` : `${confirmed ? "Reconfirm" : "Confirm"} Actual Costing`;
   const input = "mt-1 min-h-11 w-full rounded border border-slate-300 bg-white px-3 text-sm";
   return <section className={`mt-6 pt-5 ${actionNeeded ? "rounded border-4 border-red-500 bg-red-50 px-4 pb-4" : "border-t border-slate-200"}`} aria-labelledby="actual-cost-heading">
-    {actionNeeded && <p className="mb-2 inline-block rounded bg-red-600 px-3 py-1 text-sm font-black text-white">{noCostInHouse ? <>Action needed: click {confirmLabel}</> : <>Action needed: check the lines, then click {confirmLabel}</>}</p>}
+    {actionNeeded && !waitingFor && <p className="mb-2 inline-block rounded bg-red-600 px-3 py-1 text-sm font-black text-white">{noCostInHouse ? <>Action needed: click {confirmLabel}</> : <>Action needed: check the lines, then click {confirmLabel}</>}</p>}
     <h3 id="actual-cost-heading" className="font-black">{contractorWork ? "Itemised cost record (optional)" : inHouse ? "Actual Cost — in-house work, no pricing" : "Actual Cost"}</h3>
     {inHouse && <p className="mt-1 rounded border border-teal-300 bg-teal-50 p-3 text-sm text-teal-950">In-house work needs <strong>no pricing</strong>. For a test, inspection or check of the condition of equipment (e.g. the weekly pump run) there is nothing to enter: press <strong>Confirm Actual Costing: no cost, in-house work</strong>. Record only spare parts or materials taken from stock, if any were used.</p>}
     {contractorWork && <p className="mt-1 text-sm text-slate-700">For contractor work the actual cost is the <strong>final contractor charge</strong> entered in Final Cost Reconciliation, backed by the attached quotation. Lines here are optional, for example your own staff&apos;s labour or materials you supplied. Confirm the record (even if empty) before submitting the work for review.</p>}
@@ -119,8 +121,9 @@ export default function ActualCostEditor({ lines, editable, userId, confirmed, b
         {editing && <button type="button" disabled={busy} onClick={() => setEditingId(null)} className="min-h-11 rounded border bg-white px-4 font-bold">Cancel edit</button>}
       </form>}
       {confirmed && !noCostInHouse && <p className="mt-3 text-sm text-amber-900">A saved addition or change reopens costing confirmation and records the previous and new values in the audit.</p>}
+      {waitingFor && <p className="mt-3 text-sm font-semibold text-slate-600" data-testid="confirm-waiting">Not yet: {waitingFor} first. Then {confirmLabel} turns on.</p>}
       {rowsTyped && <p className="mt-3 text-sm font-semibold text-slate-600" data-testid="confirm-after-save">Save the cost lines first (or remove them) — then {confirmLabel} turns on.</p>}
-      <button type="button" disabled={busy || rowsTyped} onClick={() => void onConfirm()} className="mt-3 min-h-11 rounded border border-blue-700 bg-white px-4 font-bold text-blue-700 disabled:border-slate-300 disabled:text-slate-400">{confirmLabel}</button>
+      <button type="button" disabled={busy || rowsTyped || Boolean(waitingFor)} onClick={() => void onConfirm()} className="mt-3 min-h-11 rounded border border-blue-700 bg-white px-4 font-bold text-blue-700 disabled:border-slate-300 disabled:text-slate-400">{confirmLabel}</button>
     </>}
   </section>;
 }

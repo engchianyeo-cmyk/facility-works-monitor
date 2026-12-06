@@ -1,13 +1,13 @@
 "use client";
 
-import { checkerSummary, type CheckerAnswer } from "@/lib/help/checker";
+import { asksWhoOnJob, checkerSummary, type CheckerAnswer } from "@/lib/help/checker";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FoundArea, FoundPlace, PlaceDrawing } from "@/lib/help/places";
 import { facilityDrawingSrc } from "@/lib/facility-drawings";
 import WorkOrderTour from "@/components/help/work-order-tour";
-import { asksForGuidance, workOrderTour, type TourStep } from "@/lib/help/work-order-tour";
+import { asksForGuidance, placeAsked, workOrderTour, type PagePlace, type TourStep } from "@/lib/help/work-order-tour";
 import type { UserRole } from "@/lib/auth";
 import { didYouMean, guideForPath, relatedFaqs, searchHelp, starterQuestions, stageAdvice, stepsFor, teamFaqs, type Faq, type TeamAnswer } from "@/lib/help/guide-content";
 import { subscribeHelpContext, type HelpWorkOrderContext } from "@/components/help/help-context";
@@ -127,6 +127,19 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
   // UAT 21 Nov 2026: a step-by-step walk through the Work Order on screen, and "what should I do now?" answered from it.
   const [tour, setTour] = useState(false);
   const [guidance, setGuidance] = useState(false);
+  const [place, setPlace] = useState<PagePlace | null>(null);
+  const [whoOnJob, setWhoOnJob] = useState<"lead" | "checker" | "both" | null>(null);
+  // F2-45: scroll to the part of the page asked for, outline it for a few seconds, and close the panel.
+  function goTo(target: PagePlace) {
+    const el = target.ids.map((id) => document.getElementById(id)).find(Boolean);
+    if (!el) return;
+    const box = (el.closest("section") as HTMLElement | null) ?? el;
+    setOpen(false);
+    box.scrollIntoView({ behavior: "smooth", block: "start" });
+    const before = box.style.outline;
+    box.style.outline = "4px solid #7c3aed"; box.style.outlineOffset = "4px";
+    window.setTimeout(() => { box.style.outline = before; }, 4000);
+  }
   // Owner, 29 Nov 2026: "what needs to be done here?" on any page is answered with that page's steps for the reader's role.
   const [pageGuidance, setPageGuidance] = useState(false);
   const [firstTip, setFirstTip] = useState(false);
@@ -138,6 +151,9 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
     if (query.trim().length < 2) return;
     setAsked(true);
     setGuidance(Boolean(workOrder) && asksForGuidance(query));
+    setWhoOnJob(workOrder ? asksWhoOnJob(query) : null);
+    const wanted = workOrder ? placeAsked(query) : null;
+    setPlace(wanted && wanted.ids.some((id) => document.getElementById(id)) ? wanted : null);
     setPageGuidance(!workOrder && asksForGuidance(query));
     void findPlaces();
     void findPeople();
@@ -491,6 +507,25 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                   {nearest.length > 0 && <div className="mt-2" data-testid="ollie-did-you-mean"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Did you mean</p>
                     <ul className="mt-1 space-y-1">{nearest.map((faq) => <li key={faq.id}><button type="button" onClick={() => setQuery(faq.question)} className="text-left font-semibold text-blue-700 underline">{faq.question}</button></li>)}</ul></div>}
                   {canTeach && <a href={`/administration/assistant?teach=${encodeURIComponent(query.trim())}#teach`} className="mt-2 inline-block font-semibold text-violet-700 underline" data-testid="ollie-teach-now">Teach {name} the answer now</a>}
+                </div>
+              )}
+              {asked && whoOnJob && workOrder && (
+                <div className="mt-2 rounded-lg border-2 border-violet-400 bg-violet-50 p-3 text-sm text-slate-800" data-testid="ollie-who-on-job">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-violet-800">On {workOrder.reference}</p>
+                  {(workOrder.people ?? []).filter((p) => whoOnJob === "both" || (whoOnJob === "lead" ? p.part.startsWith("Lead") : p.part.startsWith("Checking"))).map((p) => <p key={p.part} className="mt-1"><strong>{p.part}:</strong> {p.id ? <a href={`/facility-team#person-${p.id}`} className="font-semibold text-blue-800 underline" data-testid="ollie-person-link">{p.name}</a> : p.name}</p>)}
+                  {!(workOrder.people ?? []).length && <>
+                    {whoOnJob !== "checker" && <p className="mt-1"><strong>Lead Technician (does the work):</strong> {workOrder.lead ?? "not assigned yet"}</p>}
+                    {whoOnJob !== "lead" && <p className="mt-1"><strong>Checking Technician (checks and endorses):</strong> {workOrder.checker ?? "not named yet (a Supervisor names one)"}</p>}
+                  </>}
+                  <p className="mt-1 text-xs text-slate-600">Press a name to open their card in Our team: email (Send email) and phone.</p>
+                  {workOrder.part === "lead" && whoOnJob !== "checker" && <p className="mt-1 font-semibold">That is you.</p>}
+                  {workOrder.part === "checker" && whoOnJob !== "lead" && <p className="mt-1 font-semibold">That is you.</p>}
+                </div>
+              )}
+              {asked && place && (
+                <div className="mt-2 rounded-lg border-2 border-violet-400 bg-violet-50 p-3" data-testid="ollie-take-me">
+                  <p className="text-sm text-slate-800">It is on this page: <strong>{place.label}</strong>.</p>
+                  <button type="button" onClick={() => goTo(place)} className="mt-2 min-h-11 w-full rounded-lg bg-violet-700 px-3 text-sm font-black text-white">Take me there ↓</button>
                 </div>
               )}
               {asked && guidance && stage && workOrder && (

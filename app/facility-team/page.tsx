@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentIdentity } from "@/lib/auth";
 import OnDutyCard from "@/components/roster/on-duty-card";
-import MessageStaff from "@/components/facility-team/message-staff";
 import { onDuty } from "@/lib/roster";
 import { createClient } from "@/lib/supabase/server";
 import { loadFacilityTeams, TEAM_ROLES, type TeamPerson, type TeamTier } from "@/lib/facility-team";
@@ -76,12 +75,14 @@ function TierCard({ tier, from }: { tier: TeamTier; from: string }) {
 
 function Person({ person, from }: { person: TeamPerson; from: string }) {
   return (
-    <li className={`rounded-lg border bg-white p-3 ${person.you ? "border-blue-400" : "border-slate-200"}`}>
+    <li id={`person-${person.id}`} className={`scroll-mt-24 rounded-lg border bg-white p-3 target:ring-4 target:ring-violet-400 ${person.you ? "border-blue-400" : "border-slate-200"}`}>
       <p className="font-bold text-slate-900 break-words">{person.name}{person.you && <span className="ml-2 rounded bg-blue-100 px-1.5 py-0.5 text-xs font-black text-blue-800">You</span>}</p>
       {person.post && <p className="text-xs font-semibold text-slate-700" data-testid="staff-post">{person.post}</p>}
       {person.trade && <p className="text-xs text-slate-600">{person.trade}</p>}
       {person.contact && <p className="text-xs text-slate-600">Tel. <a href={`tel:${person.contact.replace(/[^+0-9]/g, "")}`} className="text-blue-700 underline">{person.contact}</a></p>}
-      {!person.you && from && <MessageStaff name={person.name} contact={person.contact} from={from} />}
+      {/* Owner, 6 Dec 2026 (F2-41): staff are reached by email, not WhatsApp (no WhatsApp link with them). */}
+      {person.email && <p className="text-xs text-slate-600 break-all" data-testid="staff-email">Email <a href={`mailto:${person.email}`} className="text-blue-700 underline">{person.email}</a></p>}
+      {!person.you && from && person.email && <a href={`mailto:${person.email}?subject=${encodeURIComponent("[FMWorks] ")}&body=${encodeURIComponent(`Hi ${person.name},\n\n\n— ${from} (FMWorks)`)}`} data-testid="email-staff" className="mt-2 inline-flex min-h-9 items-center rounded-lg border border-blue-600 px-3 text-xs font-bold text-blue-800 hover:bg-blue-50">Send email</a>}
     </li>
   );
 }
