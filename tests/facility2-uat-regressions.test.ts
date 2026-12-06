@@ -760,3 +760,21 @@ describe("F2-59 the walk-through ends with the road ahead to Closed", () => {
     expect(workOrderTour("draft", "technician", true).map((s) => s.title)).toContain("2 · What is still missing");
   });
 });
+
+/** F2-60 (owner, 6 Dec 2026, FW-2026-0615): a planned job was copied as a draft and had no job checklist. */
+describe("F2-60 a planned maintenance job cannot be copied", () => {
+  it("hides Duplicate as draft when the job was raised by the maintenance plan", () => {
+    expect(page).toContain("canDuplicate={(isApprovalAuthority(identity.role) || canRaiseAgain) && !order.pm_occurrence_id}");
+  });
+  it("refuses a planned job at the server, even if the button is bypassed", () => {
+    const route = read("app/api/work-orders/[id]/duplicate/route.ts");
+    expect(route).toContain("pm_occurrence_id");
+    expect(route).toContain("Planned maintenance jobs come only from the maintenance plan, with their checklist; they cannot be copied.");
+    expect(route.indexOf("pm_occurrence_id")).toBeLessThan(route.indexOf('rpc("duplicate_work_order"'));
+  });
+  it("tells Ollie that copying is for ordinary repair jobs only", () => {
+    const answer = searchHelp("What is the purpose of Duplicate as draft?", "technician")[0]?.answer ?? "";
+    expect(answer).toContain("Copying is for ordinary repair jobs only");
+    expect(answer).toContain("cannot be copied by hand");
+  });
+});

@@ -708,7 +708,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         approvalReasonRequired={approvalReasonRequired}
         canEdit={canEdit(context)}
         editNeeded={needsEdit}
-        canDuplicate={isApprovalAuthority(identity.role) || canRaiseAgain}
+        canDuplicate={(isApprovalAuthority(identity.role) || canRaiseAgain) && !order.pm_occurrence_id}
         raiseAgain={canRaiseAgain}
         inHouseWork={Boolean(order.in_house_work)}
         waitingFor={nextResponsibility && !nextResponsibility.viewerIsResponsible ? `${nextResponsibility.who} (${nextResponsibility.role}) to ${nextResponsibility.action}` : null}

@@ -473,7 +473,7 @@ describe("Raise a cancelled Work Order again as a new Draft (D-35, UAT 5 Nov 202
   it("offers its Technician 'Raise again as new Draft' and explains why it cannot be resumed", () => {
     const page = readFileSync("app/work-orders/[id]/page.tsx", "utf8");
     expect(page).toContain('const canRaiseAgain = identity.role === "technician" && status === "cancelled"');
-    expect(page).toContain("canDuplicate={isApprovalAuthority(identity.role) || canRaiseAgain}");
+    expect(page).toContain("canDuplicate={(isApprovalAuthority(identity.role) || canRaiseAgain) && !order.pm_occurrence_id}");
     const actions = readFileSync("components/work-orders/work-order-actions.tsx", "utf8");
     expect(actions).toContain('props.raiseAgain ? "Raise again as new Draft" : "Duplicate as draft"');
     expect(actions).toContain("This Work Order is cancelled and cannot be resumed.");
