@@ -192,7 +192,7 @@ describe("Tell the assigned Technician on WhatsApp (UAT 1 Dec 2026)", () => {
     expect(tell).toContain("https://wa.me/?text=");
     expect(readFileSync("components/work-orders/work-order-assignment.tsx", "utf8")).toContain("<WhatsAppTell");
     expect(readFileSync("components/work-orders/technician-picker.tsx", "utf8")).toContain("<WhatsAppTell");
-    expect(searchHelp("can I tell the technician on whatsapp", "facility_manager").slice(0, 2).map((f) => f.id)).toContain("assign-recommended");
+    expect(searchHelp("can I tell the technician on whatsapp", "facility_manager").slice(0, 2).map((f) => f.id)).toContain("whatsapp-assign");
   });
 });
 

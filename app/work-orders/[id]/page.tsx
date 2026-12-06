@@ -769,6 +769,24 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const canShareLearning = workDone && onThisJob;
   const canHideLearning = ["administrator", "facility_administrator", "facility_manager"].includes(identity.role);
 
+  // Owner, 6 Dec 2026 (F2-57): when the next step is someone else's, the timeline still sends each person to their own part:
+  // a Supervisor to the person he must assign or the decision he must make; a Technician to his Lead or Checking duty.
+  const approverRole = ["supervisor", "facility_manager", "approver", "administrator"].includes(identity.role);
+  const yourPart: { text: string; href: string } | null = nextResponsibility?.viewerIsResponsible || ["closed", "cancelled"].includes(status) ? null
+    : approverRole
+      ? (!order.assigned_technician_id && canSetTechnician(identity.role, status) ? { text: "assign the Lead Technician", href: "#lead-technician" }
+        : !order.assigned_technician_id && needsTechnician ? { text: "choose who does the work (Lead Technician or contractor)", href: "#primary-assignment" }
+        : !secondTechnicianId && canSetSecondTechnician(identity.role, status) ? { text: "name the Checking Technician", href: "#technician-2" }
+        : checkerNotSignedIn && canSetSecondTechnician(identity.role, status) ? { text: "the Checking Technician has never signed in: name another", href: "#technician-2" }
+        : status === "completed" ? { text: "after the endorsement, review the work and Approve as Completed", href: "#verification-readiness" }
+        : status === "reviewed" ? { text: "check the payment step (contractor invoice or No payment required)", href: "#payment-heading" }
+        : { text: "nothing to press now; check who is on the job", href: "#people-on-this-job" })
+    : identity.role === "technician"
+      ? (order.assigned_technician_id === identity.userId ? { text: ["assigned", "in_progress"].includes(status) ? "you are the Lead Technician: your steps to submit" : "you are the Lead Technician: see what happens next", href: ["assigned", "in_progress"].includes(status) ? "#work-completion-steps" : "#execution-title" }
+        : isNamedT2 ? { text: status === "completed" ? "you are the Checking Technician: check and endorse now" : "you are the Checking Technician: nothing until the work is submitted; see what you will check", href: "#technician-endorsement" }
+        : { text: "you are not on this job; see who is", href: "#people-on-this-job" })
+    : null;
+
   return (
     <main className="mx-auto max-w-5xl space-y-8 p-4 sm:p-6 lg:p-8">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -779,6 +797,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       <HelpContext id={id} reference={order.work_order_number ?? "Work Order"} status={status} inHouse={Boolean(order.in_house_work)} missing={draftMissing.map(String)} checklist={checklist.items.length > 0}
         part={order.assigned_technician_id === identity.userId ? "lead" : secondTechnicianId && secondTechnicianId === identity.userId ? "checker" : ["supervisor", "facility_manager", "approver", "administrator"].includes(identity.role) ? "approver" : order.requested_by === identity.userId ? "raiser" : "none"}
         lead={resolvedAssignee ?? undefined} checker={secondTechnicianName ?? undefined}
+        duplicate={Boolean((order as { duplicated_from_id?: string | null }).duplicated_from_id)}
         people={[
           { part: "Lead Technician (does the work)", name: resolvedAssignee ?? "not assigned yet", id: order.assigned_technician_id ?? null },
           { part: "Checking Technician (checks and endorses)", name: secondTechnicianName ?? "not named yet", id: secondTechnicianId },
@@ -797,6 +816,8 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         incidentHref={relatedIncident ? `/incidents/${relatedIncident.id}` : null}
         nextAction={nextAction}
         nextActionHref={takeOverAllowed ? "#take-over-job" : needsTechnician ? "#primary-assignment" : undefined}
+        assignLeadHref={canSetTechnician(identity.role, status) ? "#lead-technician" : needsTechnician ? "#primary-assignment" : null}
+        assignCheckerHref={canSetSecondTechnician(identity.role, status) ? "#technician-2" : null}
         responsibility={{
           technician: resolvedAssignee,
           viewer: identity.displayName,
@@ -836,6 +857,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
                 {/* Owner, 6 Dec 2026 (F2-47): the box still takes you to the next stage, even when it is someone else's turn. */}
                 <a href={nextResponsibility.href} data-testid="timeline-show-next" className="mt-2 inline-flex min-h-11 items-center rounded-lg border-2 border-amber-500 bg-white px-3 font-bold text-amber-900">Show me this step ↓</a>
               </div>}
+          {yourPart && <a href={yourPart.href} data-testid="timeline-your-part" className="basis-full flex min-h-11 items-center justify-between gap-3 rounded-lg border-2 border-blue-500 bg-white px-4 py-2 text-sm font-black text-blue-900 hover:bg-blue-50"><span>Your part: {yourPart.text}</span><span aria-hidden>Go ↓</span></a>}
           {checkerNotSignedIn && nextKey === "endorse-review" && <p role="alert" data-testid="timeline-checker-stuck" className="basis-full rounded-lg border-2 border-red-500 bg-red-50 p-3 text-sm font-semibold text-red-900">
             This job cannot move on yet: the named Checking Technician has not signed in to FMWorks. {canSetSecondTechnician(identity.role, status) ? <a href="#technician-2" className="underline">Change the Checking Technician here ↓</a> : `Ask ${duty?.supervisor?.name ? `the duty Supervisor, ${duty.supervisor.name},` : "a Supervisor"} to name another Checking Technician, or ask the named one to sign in.`}
           </p>}
@@ -876,6 +898,63 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
           <div className="rounded-lg border border-slate-200 p-3"><dt className="font-semibold">{isCancelledJob ? "Overall (created → cancelled)" : "Overall (created → closed)"}</dt><dd className="mt-1 text-slate-700" data-testid="timeline-overall">{isCancelledJob ? `Cancelled ${formatDuration(order.created_at, cancelledAt) ?? ""} after it was created` : formatDuration(order.created_at, order.closed_at) ?? "Open"}</dd></div>
         </dl>
       </section>
+
+      {/* Owner, 6 Dec 2026 (F2-56): who is on the job (Lead, Who does the work, Checking Technician, Copied parties,
+          take-over) sits right under the timeline, so the Supervisor or Approver finds it at once. */}
+      <div id="people-on-this-job" className="scroll-mt-24 space-y-8">
+      {canSetTechnician(identity.role, status) && (
+        <section id="lead-technician" className="scroll-mt-24 rounded-xl border border-violet-200 bg-violet-50 p-5">
+          <h2 className="font-semibold text-violet-950">Lead Technician (does and records the work)</h2>
+          <p className="mb-4 mt-1 text-sm text-violet-800">Required before submission. The Technician witnesses the contractor&apos;s work, uploads evidence and submits the work for review.</p>
+          <TechnicianPicker workOrderId={id} technicians={facilityTechnicians} currentId={order.assigned_technician_id} notReady={notReadyTechnicians} currentName={resolvedAssignee} excludeIds={[secondTechnicianId]} recommendedIds={(duty?.technicians ?? []).map((t) => t.id)} reference={order.work_order_number} title={order.title} />
+        </section>
+      )}
+      {(canSetSecondTechnician(identity.role, status) || secondTechnicianId) && (
+        <section id="technician-2" className={`scroll-mt-24 rounded-xl p-5 ${checkerNotSignedIn && canSetSecondTechnician(identity.role, status) ? "border-4 border-red-600 bg-red-50" : !secondTechnicianId && canSetSecondTechnician(identity.role, status) ? "border-2 border-amber-500 bg-amber-50" : "border border-violet-200 bg-violet-50"}`}>
+          <h2 className="font-semibold text-violet-950">Checking Technician (independent checker)</h2>
+          <p className="mt-1 text-sm text-violet-800">
+            {secondTechnicianId
+              ? <>Named: <strong>{secondTechnicianName}</strong>. They work with Lead Technician{responsibilityContext.technician1Name ? ` (${responsibilityContext.technician1Name})` : ""}, are copied on this Work Order, and are the only Technician who can check and endorse it.</>
+              : <>Not named yet. Name another Technician of this facility now, so they know in advance to work with Lead Technician and are told when the endorsement is due. Until one is named, any other Technician of the facility may endorse.</>}
+          </p>
+          {canSetSecondTechnician(identity.role, status) && <div className="mt-4"><TechnicianPicker which="second" workOrderId={id} technicians={facilityTechnicians} currentId={secondTechnicianId} notReady={notReadyTechnicians} currentName={secondTechnicianName} excludeIds={[order.assigned_technician_id, (order as { requested_by?: string | null }).requested_by]} /></div>}
+        </section>
+      )}
+      <CopiedParties workOrderId={id} people={people} selected={copiedIds} canEdit={copiedEditable} groups={copyGroups}
+        automatic={Object.fromEntries([order.assigned_technician_id ? [order.assigned_technician_id, "Lead Technician"] : null, secondTechnicianId ? [secondTechnicianId, "Checking Technician"] : null].filter((x): x is [string, string] => Boolean(x)))} />
+
+      {["approved", "assigned", "in_progress", "completed"].includes(status) && (order.assigned_technician_id === identity.userId || isNamedT2) && (
+        <p data-testid="checking-technician-note" className="rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-950">
+          {order.assigned_technician_id === identity.userId
+            ? secondTechnicianName
+              ? <>Your Checking Technician on this job: <strong>{secondTechnicianName}</strong>. Work with him; he checks and endorses the work.</>
+              : <>No Checking Technician is named on this job yet. The Facility Manager, a Supervisor or the Approver names one.</>
+            : <>You are the Checking Technician on this job. Lead Technician: <strong>{order.assigned_to ?? "not assigned"}</strong>. Work with him; you check and endorse the work.</>}
+        </p>
+      )}
+      {takeOverAllowed && holder && (
+        <TakeOverJob workOrderId={id} holderName={holder.display_name ?? "someone"} holderRole={holder.role === "technician" ? `Technician, ${leadShift ?? "not on duty now"}; the job has not started` : roleLabel(holder.role)} notTechnician={holder.role !== "technician"} />
+      )}
+      {heldByManager && !takeOverAllowed && identity.role !== "technician" && (
+        <p data-testid="held-by-manager" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          This job is held by <strong>{holder?.display_name ?? "someone"}</strong> ({roleLabel(holder?.role ?? "")}), not by a Technician.
+          Any Technician of this facility can open it and press <strong>Take over this job</strong> to do the work{assignmentAllowed ? ", or assign a Technician below" : ""}.
+        </p>
+      )}
+      {assignmentAllowed && (
+        <section id="primary-assignment" className="scroll-mt-24 rounded-xl border border-violet-200 bg-violet-50 p-5">
+          <h2 className="font-semibold text-violet-950">Who does the work</h2>
+          <p className="mb-4 mt-1 text-sm text-violet-800">The Technician on duty now is recommended; you may choose another Technician of this facility, a contractor or a team. The assigned Technician is told (notice and email) to carry out the Work Order. A new assignment replaces the previous one.</p>
+          {assigneeLoadFailed
+            ? <LoadFailure message="Assignable personnel could not be loaded. Assignment is temporarily unavailable." />
+            : <WorkOrderAssignment workOrderId={id} technicians={facilityTechnicians.length ? facilityTechnicians : technicians} vendors={vendors} teams={teams} recommendedIds={(duty?.technicians ?? []).map((t) => t.id)} currentTechnicianId={order.assigned_technician_id} reference={order.work_order_number} title={order.title}
+                // Owner, 4 Dec 2026: name the Lead and the Checking Technician, and each recommended Technician's partner.
+                current={{ lead: order.assigned_technician_id ? resolvedAssignee : null, leadNote: order.assigned_technician_id ? (leadOnDutyNow ? "on duty now" : leadShift) : null,
+                  checker: secondTechnicianName, contractor: !order.assigned_technician_id && (order.assigned_vendor_id || order.assigned_team_id) ? resolvedAssignee : null }}
+                partnerOf={Object.fromEntries((duty?.technicians ?? []).flatMap((t) => { const other = (duty?.technicians ?? []).find((x) => x.id !== t.id); return other ? [[t.id, other.name]] : []; }))} />}
+        </section>
+      )}
+      </div>
 
       {/* M38: planned maintenance and the Daily round are measured against their due date, not a reaction SLA. */}
       {!order.pm_occurrence_id && !order.daily_round_date && <SlaCountdown clock={slaClock} status={status} finishedAt={(order as { completed_at?: string | null }).completed_at ?? null} />}
@@ -958,59 +1037,6 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
           <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
             {predictiveFields.map(([label, value]) => <div key={String(label)}><dt className="text-purple-600">{label}</dt><dd className="mt-1 text-purple-950">{display(value)}</dd></div>)}
           </dl>
-        </section>
-      )}
-
-      {canSetTechnician(identity.role, status) && (
-        <section className="rounded-xl border border-violet-200 bg-violet-50 p-5">
-          <h2 className="font-semibold text-violet-950">Lead Technician (does and records the work)</h2>
-          <p className="mb-4 mt-1 text-sm text-violet-800">Required before submission. The Technician witnesses the contractor&apos;s work, uploads evidence and submits the work for review.</p>
-          <TechnicianPicker workOrderId={id} technicians={facilityTechnicians} currentId={order.assigned_technician_id} notReady={notReadyTechnicians} currentName={resolvedAssignee} excludeIds={[secondTechnicianId]} recommendedIds={(duty?.technicians ?? []).map((t) => t.id)} reference={order.work_order_number} title={order.title} />
-        </section>
-      )}
-      {(canSetSecondTechnician(identity.role, status) || secondTechnicianId) && (
-        <section id="technician-2" className={`scroll-mt-24 rounded-xl p-5 ${checkerNotSignedIn && canSetSecondTechnician(identity.role, status) ? "border-4 border-red-600 bg-red-50" : !secondTechnicianId && canSetSecondTechnician(identity.role, status) ? "border-2 border-amber-500 bg-amber-50" : "border border-violet-200 bg-violet-50"}`}>
-          <h2 className="font-semibold text-violet-950">Checking Technician (independent checker)</h2>
-          <p className="mt-1 text-sm text-violet-800">
-            {secondTechnicianId
-              ? <>Named: <strong>{secondTechnicianName}</strong>. They work with Lead Technician{responsibilityContext.technician1Name ? ` (${responsibilityContext.technician1Name})` : ""}, are copied on this Work Order, and are the only Technician who can check and endorse it.</>
-              : <>Not named yet. Name another Technician of this facility now, so they know in advance to work with Lead Technician and are told when the endorsement is due. Until one is named, any other Technician of the facility may endorse.</>}
-          </p>
-          {canSetSecondTechnician(identity.role, status) && <div className="mt-4"><TechnicianPicker which="second" workOrderId={id} technicians={facilityTechnicians} currentId={secondTechnicianId} notReady={notReadyTechnicians} currentName={secondTechnicianName} excludeIds={[order.assigned_technician_id, (order as { requested_by?: string | null }).requested_by]} /></div>}
-        </section>
-      )}
-      <CopiedParties workOrderId={id} people={people} selected={copiedIds} canEdit={copiedEditable} groups={copyGroups}
-        automatic={Object.fromEntries([order.assigned_technician_id ? [order.assigned_technician_id, "Lead Technician"] : null, secondTechnicianId ? [secondTechnicianId, "Checking Technician"] : null].filter((x): x is [string, string] => Boolean(x)))} />
-
-      {["approved", "assigned", "in_progress", "completed"].includes(status) && (order.assigned_technician_id === identity.userId || isNamedT2) && (
-        <p data-testid="checking-technician-note" className="rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-950">
-          {order.assigned_technician_id === identity.userId
-            ? secondTechnicianName
-              ? <>Your Checking Technician on this job: <strong>{secondTechnicianName}</strong>. Work with him; he checks and endorses the work.</>
-              : <>No Checking Technician is named on this job yet. The Facility Manager, a Supervisor or the Approver names one.</>
-            : <>You are the Checking Technician on this job. Lead Technician: <strong>{order.assigned_to ?? "not assigned"}</strong>. Work with him; you check and endorse the work.</>}
-        </p>
-      )}
-      {takeOverAllowed && holder && (
-        <TakeOverJob workOrderId={id} holderName={holder.display_name ?? "someone"} holderRole={holder.role === "technician" ? `Technician, ${leadShift ?? "not on duty now"}; the job has not started` : roleLabel(holder.role)} notTechnician={holder.role !== "technician"} />
-      )}
-      {heldByManager && !takeOverAllowed && identity.role !== "technician" && (
-        <p data-testid="held-by-manager" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          This job is held by <strong>{holder?.display_name ?? "someone"}</strong> ({roleLabel(holder?.role ?? "")}), not by a Technician.
-          Any Technician of this facility can open it and press <strong>Take over this job</strong> to do the work{assignmentAllowed ? ", or assign a Technician below" : ""}.
-        </p>
-      )}
-      {assignmentAllowed && (
-        <section id="primary-assignment" className="scroll-mt-24 rounded-xl border border-violet-200 bg-violet-50 p-5">
-          <h2 className="font-semibold text-violet-950">Who does the work</h2>
-          <p className="mb-4 mt-1 text-sm text-violet-800">The Technician on duty now is recommended; you may choose another Technician of this facility, a contractor or a team. The assigned Technician is told (notice and email) to carry out the Work Order. A new assignment replaces the previous one.</p>
-          {assigneeLoadFailed
-            ? <LoadFailure message="Assignable personnel could not be loaded. Assignment is temporarily unavailable." />
-            : <WorkOrderAssignment workOrderId={id} technicians={facilityTechnicians.length ? facilityTechnicians : technicians} vendors={vendors} teams={teams} recommendedIds={(duty?.technicians ?? []).map((t) => t.id)} currentTechnicianId={order.assigned_technician_id} reference={order.work_order_number} title={order.title}
-                // Owner, 4 Dec 2026: name the Lead and the Checking Technician, and each recommended Technician's partner.
-                current={{ lead: order.assigned_technician_id ? resolvedAssignee : null, leadNote: order.assigned_technician_id ? (leadOnDutyNow ? "on duty now" : leadShift) : null,
-                  checker: secondTechnicianName, contractor: !order.assigned_technician_id && (order.assigned_vendor_id || order.assigned_team_id) ? resolvedAssignee : null }}
-                partnerOf={Object.fromEntries((duty?.technicians ?? []).flatMap((t) => { const other = (duty?.technicians ?? []).find((x) => x.id !== t.id); return other ? [[t.id, other.name]] : []; }))} />}
         </section>
       )}
 

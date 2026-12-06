@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { didYouMean, searchHelp, stageAdvice, starterQuestions } from "@/lib/help/guide-content";
-import { placeAsked, workOrderTour } from "@/lib/help/work-order-tour";
+import { placeAsked, roadAhead, workOrderTour } from "@/lib/help/work-order-tour";
 import { asksAboutMyChecker, asksWhoOnJob, checkerSummary } from "@/lib/help/checker";
 import { canTakeOver } from "@/lib/work-orders/permissions";
 import { supersededPart } from "@/lib/notices";
@@ -414,7 +414,7 @@ describe("F2-31 one active button: save first, then submit", () => {
     expect(actions).toContain("disabled={blocked || primaryWaitsForRecord}");
     expect(actions).toContain("Next: Save Work Record below — then this button turns on");
     const costs = read("components/work-orders/actual-cost-editor.tsx");
-    expect(costs).toContain("disabled={busy || rowsTyped}");
+    expect(costs).toContain("disabled={busy || rowsTyped || Boolean(waitingFor)}"); // F2-43 added the wait for the final charge
     expect(page).toContain("Actual costing not confirmed: in Cost Summary press Confirm Actual Costing (also when there is no cost).");
     expect(actions).toContain('if (/Actual costing/.test(item)) return "#actual-cost-heading";');
     expect(actions).toContain('data-testid="submit-locked"');
@@ -691,5 +691,72 @@ describe("F2-53 a finished Work Order says there is nothing more to fill in and 
     const actions = read("components/work-orders/work-order-actions.tsx");
     expect(actions).toContain('{["assigned", "in_progress"].includes(props.status) && <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-950">');
     expect(actions).toContain('data-testid="finished-nothing-to-do"');
+  });
+});
+
+/** F2-54 (owner, 6 Dec 2026): "go to assign technician section of this work order" was not understood. */
+describe("F2-54 Ollie takes you to the Lead Technician box", () => {
+  it("recognises assign/lead technician and keeps the checker match first", () => {
+    expect(placeAsked("go to assign technician section of this work order")?.ids[0]).toBe("lead-technician");
+    expect(placeAsked("bring me to the approval of the Checking Techician")?.ids[0]).toBe("technician-2");
+    expect(page).toContain('<section id="lead-technician"');
+  });
+});
+
+/** F2-55 (owner, 6 Dec 2026, as Siti Rahman on Draft FW-2026-0615): the header said "No action for you" and "Not yet assigned" with no way to assign. */
+describe("F2-55 the header links a Supervisor to assign the Lead and name the Checking Technician", () => {
+  it("shows Assign ↓ / Name ↓ beside the people when the viewer may set them", () => {
+    const header = read("components/work-orders/work-order-decision-header.tsx");
+    expect(header).toContain('data-testid="header-assign-lead"');
+    expect(header).toContain('data-testid="header-assign-checker"');
+    expect(header).toContain('"Assign the Lead Technician"');
+    expect(page).toContain('assignLeadHref={canSetTechnician(identity.role, status) ? "#lead-technician"');
+  });
+});
+
+/** F2-56 (owner, 6 Dec 2026): "Should this section be moved nearly to the top … so the supervisor or approver can easily locate it?" */
+describe("F2-56 the people on the job sit right under the timeline", () => {
+  it("places Lead, Checking Technician and Copied parties before the work details", () => {
+    const people = page.indexOf('<div id="people-on-this-job"');
+    expect(people).toBeGreaterThan(page.indexOf('<h2 id="workflow-timeline"'));
+    expect(page.indexOf('<section id="lead-technician"')).toBeGreaterThan(people);
+    expect(page.indexOf("<CopiedParties workOrderId")).toBeGreaterThan(people);
+    expect(page.indexOf('<section id="technician-2"')).toBeLessThan(page.indexOf("<DocumentCorrectionControl"));
+    expect(people).toBeLessThan(page.indexOf("{overviewFields.length > 0"));
+  });
+});
+
+/** F2-57 (owner, 6 Dec 2026): copied parties showed no Technicians; each person must be sent to his own part; duties for Supervisor and Technician. */
+describe("F2-57 each person is sent to his own part, and Copied parties shows every group", () => {
+  it("adds Your part to the timeline, shows all copy groups, and explains each role's duties", () => {
+    expect(page).toContain('data-testid="timeline-your-part"');
+    expect(page).toContain('{ text: "assign the Lead Technician", href: "#lead-technician" }');
+    expect(page).toContain('"you are the Checking Technician: check and endorse now"');
+    expect(read("components/work-orders/copied-parties.tsx")).toContain('data-testid="copy-all-groups"');
+    expect(searchHelp("what does a supervisor do on a work order", "supervisor")[0]?.id).toBe("supervisor-duties");
+    expect(searchHelp("what does a technician do as lead technician", "technician")[0]?.id).toBe("technician-duties");
+  });
+});
+
+/** F2-58 (owner, 6 Dec 2026, FW-2026-0615): "Ollie unable to guide the Technician to use the checklist" on a duplicated sprinkler pump job. */
+describe("F2-58 Ollie explains when the part asked for is not on this Work Order", () => {
+  it("says a copied Work Order carries no job checklist", () => {
+    const panel = read("components/help/help-panel.tsx");
+    expect(panel).toContain('data-testid="ollie-place-missing"');
+    expect(panel).toContain("a copy does not carry the checklist");
+    expect(page).toContain("duplicate={Boolean((order as { duplicated_from_id?: string | null }).duplicated_from_id)}");
+    expect(placeAsked("Guide to find the checklist")?.ids).toContain("job-checklist");
+  });
+});
+
+/** F2-59 (owner, 6 Dec 2026): "then what's next? Can you help to guide the technician beyond this point?" */
+describe("F2-59 the walk-through ends with the road ahead to Closed", () => {
+  it("lists every stage from the current one, with who acts", () => {
+    expect(roadAhead("draft")).toHaveLength(7);
+    expect(roadAhead("draft")[1]).toContain("Approval: a Supervisor");
+    expect(roadAhead("completed")[0]).toContain("Endorse as authentic");
+    expect(roadAhead("closed")).toEqual([]);
+    expect(read("components/help/help-panel.tsx")).toContain('title: "The road ahead, to Closed"');
+    expect(workOrderTour("draft", "technician", true).map((s) => s.title)).toContain("2 · What is still missing");
   });
 });

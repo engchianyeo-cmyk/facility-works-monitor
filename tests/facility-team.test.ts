@@ -11,7 +11,9 @@ describe("D-64 facility staffing structure", () => {
     expect(lib).toContain('supabase.rpc("visible_facility_memberships")');
     expect(lib).not.toContain('from("facility_memberships")');
     expect(lib).toContain('viewer.role === "administrator" ? await siteQuery : mine.length ? await siteQuery.in("id", mine)');
-    expect(lib).not.toMatch(/select\([^)]*email/);
+    // D-64 showed no emails; owner, 6 Dec 2026 (F2-41): "include the personnel's respective emails". Still only for
+    // the facilities the viewer is on the staff of (checked above).
+    expect(lib).toContain("email: p.email ?? null");
   });
 
   it("lays out the chain from Facility Administrator to Technicians with Approver and Finance alongside", () => {

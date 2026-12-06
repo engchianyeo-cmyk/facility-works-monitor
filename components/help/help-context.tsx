@@ -7,7 +7,9 @@ import { useEffect } from "react";
 export type WorkOrderPart = "lead" | "checker" | "approver" | "raiser" | "none";
 export type HelpWorkOrderContext = { id: string; reference: string; status: string; inHouse: boolean; missing?: string[]; checklist?: boolean; part?: WorkOrderPart; lead?: string; checker?: string; todo?: Array<{ label: string; href: string }>;
   /** Owner, 6 Dec 2026 (F2-48): who is responsible for what on this Work Order, each linked to their Our team card. */
-  people?: Array<{ part: string; name: string; id: string | null }> };
+  people?: Array<{ part: string; name: string; id: string | null }>;
+  /** F2-58: this Work Order is a copy (Duplicate as draft). */
+  duplicate?: boolean };
 
 type Listener = (context: HelpWorkOrderContext | null) => void;
 let current: HelpWorkOrderContext | null = null;
@@ -26,14 +28,14 @@ function publish(next: HelpWorkOrderContext | null) {
   for (const listener of listeners) listener(next);
 }
 
-export default function HelpContext({ id, reference, status, inHouse, missing = [], checklist = false, part, lead, checker, todo, people }: HelpWorkOrderContext) {
+export default function HelpContext({ id, reference, status, inHouse, missing = [], checklist = false, part, lead, checker, todo, people, duplicate = false }: HelpWorkOrderContext) {
   const missingKey = missing.join("|");
   // Owner, 5 Dec 2026 (F2-35): the Lead Technician's open steps, so Ollie walks the same list as the page, from the first open one.
   const todoKey = todo ? JSON.stringify(todo) : "";
   const peopleKey = people ? JSON.stringify(people) : "";
   useEffect(() => {
-    publish({ id, reference, status, inHouse, missing: missingKey ? missingKey.split("|") : [], checklist, part, lead, checker, todo: todoKey ? JSON.parse(todoKey) as Array<{ label: string; href: string }> : undefined, people: peopleKey ? JSON.parse(peopleKey) as Array<{ part: string; name: string; id: string | null }> : undefined });
+    publish({ id, reference, status, inHouse, missing: missingKey ? missingKey.split("|") : [], checklist, part, lead, checker, todo: todoKey ? JSON.parse(todoKey) as Array<{ label: string; href: string }> : undefined, people: peopleKey ? JSON.parse(peopleKey) as Array<{ part: string; name: string; id: string | null }> : undefined, duplicate });
     return () => publish(null);
-  }, [id, reference, status, inHouse, missingKey, checklist, part, lead, checker, todoKey, peopleKey]);
+  }, [id, reference, status, inHouse, missingKey, checklist, part, lead, checker, todoKey, peopleKey, duplicate]);
   return null;
 }

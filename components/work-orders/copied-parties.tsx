@@ -50,7 +50,7 @@ export default function CopiedParties({ workOrderId, people, selected, canEdit, 
         : <ul className="mt-3 flex flex-wrap gap-2">{current.map((person) => <li key={person.id} className="rounded-full bg-slate-100 px-3 py-1 text-sm">{person.name} · {roleLabel(person.role)}</li>)}</ul>)}
       {editing && (
         <div className="mt-4 space-y-3">
-          <fieldset className="max-h-64 space-y-1 overflow-y-auto rounded-lg border border-slate-200 p-3">
+          <fieldset className="space-y-1 rounded-lg border border-slate-200 p-3" data-testid="copy-all-groups">
             <legend className="px-1 text-sm font-bold">Choose people to copy</legend>
             {shownGroups.filter((g) => g.people.length).map((group) => <div key={group.title || "all"} className="pt-1">
               {group.title && <p className="mt-1 text-xs font-bold uppercase tracking-wide text-slate-500">{group.title}</p>}

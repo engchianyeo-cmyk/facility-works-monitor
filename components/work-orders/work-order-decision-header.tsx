@@ -11,6 +11,9 @@ type Props = {
   incidentHref: string | null;
   nextAction: string | null;
   nextActionHref?: string;
+  /** Owner, 6 Dec 2026 (F2-55): links to where this viewer assigns the Lead / names the Checking Technician, when he may. */
+  assignLeadHref?: string | null;
+  assignCheckerHref?: string | null;
   /** D-12: who may change this Work Order, named so every viewer can see it. */
   responsibility?: {
     technician: string | null; viewer: string; viewerRole: string; viewerResponsible: boolean; draftToFinish: boolean; waitingFor?: string | null;
@@ -53,6 +56,8 @@ export default function WorkOrderDecisionHeader({
   incidentHref,
   nextAction,
   nextActionHref = "#execution-title",
+  assignLeadHref = null,
+  assignCheckerHref = null,
   responsibility,
 }: Props) {
   const leadException = model.exceptions[0] ?? null;
@@ -118,7 +123,8 @@ export default function WorkOrderDecisionHeader({
           <aside aria-label="Next permitted action" className="order-first rounded-xl border-2 border-blue-200 bg-blue-50 p-4 text-blue-950 lg:order-last">
             <p className="text-xs font-black uppercase tracking-[0.14em] text-blue-700">Next action</p>
             <p className="mt-2 font-black">{nextAction
-              ?? (responsibility?.draftToFinish ? "Finish the next steps below, then submit for approval"
+              ?? (assignLeadHref && !responsibility?.technician && !finished ? "Assign the Lead Technician"
+                : responsibility?.draftToFinish ? "Finish the next steps below, then submit for approval"
                 : responsibility && !responsibility.viewerResponsible ? "No action for you on this Work Order"
                 : responsibility?.waitingFor ? `Waiting for ${responsibility.waitingFor}`
                 : "No action needed from you right now")}</p>
@@ -135,10 +141,10 @@ export default function WorkOrderDecisionHeader({
               <div className="mt-2 rounded-lg border border-blue-200 bg-white p-3 text-sm" data-testid="work-order-responsibility">
                 {responsibility.raisedBy && <p className="mb-1"><span className="font-bold">Raised by:</span> {responsibility.raisedBy}</p>}
                 {responsibility.approvedBy && <p className="mb-1"><span className="font-bold">Approved to proceed by:</span> {responsibility.approvedBy}</p>}
-                <p><span className="font-bold">Lead Technician (does the work):</span> {responsibility.technician ?? "Not yet assigned"}
+                <p><span className="font-bold">Lead Technician (does the work):</span> {responsibility.technician ?? "Not yet assigned"}{assignLeadHref && !finished && <a href={assignLeadHref} data-testid="header-assign-lead" className="ml-2 font-bold text-blue-800 underline">{responsibility.technician ? "Change ↓" : "Assign ↓"}</a>}
                 {responsibility.technician && !finished && responsibility.leadOnDuty === true && <span className="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-900">on duty now</span>}
                   {responsibility.technician && !finished && responsibility.leadOnDuty === false && <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">{responsibility.leadShift ?? "not on this shift (specially appointed)"}</span>}</p>
-                <p className="mt-1"><span className="font-bold">Checking Technician (checks and endorses):</span> {responsibility.checker ?? "Not named yet"}</p>
+                <p className="mt-1"><span className="font-bold">Checking Technician (checks and endorses):</span> {responsibility.checker ?? "Not named yet"}{assignCheckerHref && !finished && <a href={assignCheckerHref} data-testid="header-assign-checker" className="ml-2 font-bold text-blue-800 underline">{responsibility.checker ? "Change ↓" : "Name ↓"}</a>}</p>
                 {responsibility.completedBy && <p className="mt-1"><span className="font-bold">Approved as Completed by:</span> {responsibility.completedBy}</p>}
                 {responsibility.onDuty && !finished && (
                   <p className="mt-1" data-testid="on-duty-now"><span className="font-bold">On duty now ({responsibility.onDuty.shift} shift):</span> {responsibility.onDuty.technicians.length ? responsibility.onDuty.technicians.join(" and ") : "no Technician rostered"}{responsibility.onDuty.supervisor ? `; Supervisor ${responsibility.onDuty.supervisor}` : ""}</p>

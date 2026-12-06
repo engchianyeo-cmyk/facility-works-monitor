@@ -61,7 +61,7 @@ const checklistStep: TourStep = { target: T.checklist, title: "Work through the 
 function technicianSteps(status: string, inHouse: boolean): TourStep[] {
   switch (status) {
     case "draft": return [
-      { target: T.nextSteps, title: "2 · Your checklist", text: "This box lists what is still missing before you can submit. Each item turns green when done." },
+      { target: T.nextSteps, title: "2 · What is still missing", text: "This box lists what is still missing before you can submit for approval (it is not the job checklist; that comes with planned maintenance). Each item turns green when done." },
       { target: T.markup, title: "3 · Mark the location", text: "Follow the blue box \"How to mark the location\": 1. choose the Layout plan of the floor, 2. press ★ Location star, 3. tap the exact spot (zoom in first on a phone), 4. press Save markup. Anyone, even Finance, can then find it. Wrong spot? Tap the star, then Delete." },
       { target: T.evidence, title: "4 · Add a Before photo", text: "Take or upload a photo of the problem before you start. Photos are kept with the job." },
       { target: T.actions, title: "5 · Submit for approval", text: inHouse ? "When the checklist is complete, press Submit for approval." : "For contractor work, attach the quotation(s) first, then press Submit for approval." },
@@ -211,6 +211,8 @@ const PLACES: Array<{ match: RegExp; place: PagePlace }> = [
   // Owner, 6 Dec 2026: "bring me to the approval of the Checking Techician" (typing slips allowed): the box where a
   // Supervisor names or changes the Checking Technician comes first; the endorsement box is the fallback.
   { match: /\b(check(ing|er)?\s*te\w*|checker|second technician|technician\s*2)\b/i, place: { label: "Checking Technician: name or change him (Supervisors), or endorse (the Checking Technician)", ids: ["technician-2", "technician-endorsement"] } },
+  // Owner, 6 Dec 2026 (F2-54): "go to assign technician section of this work order".
+  { match: /\b(assign\w*|lead tech\w*|who does the work|appoint\w*|technician section|technician)\b/i, place: { label: "Lead Technician: assign or change him (Who does the work)", ids: ["lead-technician", "primary-assignment", "technician-2"] } },
   { match: /\b(approve|approval|approving|verification|review the work)\b/i, place: { label: "Approve the work (Verification readiness and the approval buttons)", ids: ["verification-readiness", "execution-title"] } },
   { match: /\b(cost|costing|price|pricing|confirm actual|actual cost|cost summary|ledger|zero.?cost)\b/i, place: { label: "Cost Summary (Confirm Actual Costing)", ids: ["actual-cost-heading", "cost-summary-heading"] } },
   { match: /\b(final cost|reconciliation|variation|contractor charge)\b/i, place: { label: "Final Cost Reconciliation", ids: ["final-cost-heading", "cost-summary-heading"] } },
@@ -230,4 +232,22 @@ export function placeAsked(question: string): PagePlace | null {
   // "final cost" before "cost"; otherwise the first match in the list.
   const ordered = [...PLACES].sort((a, b) => Number(/final|reconciliation|variation|contractor charge/i.test(question) && b.place.label === "Final Cost Reconciliation") - Number(/final|reconciliation|variation|contractor charge/i.test(question) && a.place.label === "Final Cost Reconciliation"));
   return ordered.find((entry) => entry.match.test(question))?.place ?? null;
+}
+
+/**
+ * Owner, 6 Dec 2026 (F2-59, "then what's next? guide the technician beyond this point"): the whole road ahead from the
+ * current stage to Closed, with who does each step, shown at the end of the walk-through.
+ */
+const ROAD: Array<{ status: string; step: string }> = [
+  { status: "draft", step: "Submit for approval: the Lead Technician (or whoever raised it) presses Submit for approval." },
+  { status: "submitted", step: "Approval: a Supervisor or the Facility Manager approves it (or returns it with a reason)." },
+  { status: "approved", step: "Assignment: the Supervisor assigns the Lead Technician and names the Checking Technician; both are told." },
+  { status: "assigned", step: "Start: the Lead Technician presses Accept and Start work on site." },
+  { status: "in_progress", step: "The work: the Lead follows Steps to submit (job checklist, After photos, times, cost, work record), then presses Submit Physical Completion." },
+  { status: "completed", step: "Check: the Checking Technician checks it and presses Endorse as authentic; then the Supervisor reviews and presses Approve as Completed (Finance is emailed)." },
+  { status: "reviewed", step: "Close: in-house work closes at once; contractor work closes when Finance records the payment (or No payment required is approved)." },
+];
+export function roadAhead(status: string): string[] {
+  const at = ROAD.findIndex((stop) => stop.status === status);
+  return at < 0 ? [] : ROAD.slice(at).map((stop) => stop.step);
 }

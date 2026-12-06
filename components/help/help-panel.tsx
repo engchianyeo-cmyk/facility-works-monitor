@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FoundArea, FoundPlace, PlaceDrawing } from "@/lib/help/places";
 import { facilityDrawingSrc } from "@/lib/facility-drawings";
 import WorkOrderTour from "@/components/help/work-order-tour";
-import { asksForGuidance, placeAsked, workOrderTour, type PagePlace, type TourStep } from "@/lib/help/work-order-tour";
+import { asksForGuidance, placeAsked, roadAhead, workOrderTour, type PagePlace, type TourStep } from "@/lib/help/work-order-tour";
 import type { UserRole } from "@/lib/auth";
 import { didYouMean, guideForPath, relatedFaqs, searchHelp, starterQuestions, stageAdvice, stepsFor, teamFaqs, type Faq, type TeamAnswer } from "@/lib/help/guide-content";
 import { subscribeHelpContext, type HelpWorkOrderContext } from "@/components/help/help-context";
@@ -22,11 +22,15 @@ import OllieStop from "@/components/help/ollie-stop";
  * assistant" sends only the question, the role, the page and the open Work Order's number and status.
  */
 /** Owner, 6 Dec 2026 (F2-40): the walk-through never ends on a bare "That's it"; the last card says what happens next for this person. */
-function withNextStep(steps: TourStep[], advice: string | undefined, todo: Array<{ label: string }> | undefined): TourStep[] {
+function withNextStep(steps: TourStep[], advice: string | undefined, todo: Array<{ label: string }> | undefined, status = ""): TourStep[] {
   const last = steps[steps.length - 1];
   if (!last || last.target !== null || steps.length < 2) return steps;
   const next = todo && todo.length ? `Now: ${todo[0].label}. The blue box Steps to submit shows it with a Do this now button.` : advice;
-  return [...steps.slice(0, -1), { target: null, title: "What happens next", text: `${next ?? "Nothing more for you on this Work Order."} Ask me any time with the Help button.` }];
+  // F2-59: then the road ahead, stage by stage, to Closed.
+  const road = roadAhead(status);
+  return [...steps.slice(0, -1),
+    { target: null, title: "What happens next", text: `${next ?? "Nothing more for you on this Work Order."}` },
+    ...(road.length > 1 ? [{ target: null, title: "The road ahead, to Closed", text: road.map((step, index) => `${index + 1}. ${step}`).join(" ") + " At every stage, the Workflow timeline's Your part button takes each person to their part. Ask me any time with the Help button." }] : [])];
 }
 
 export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pictureUrl = null }: { role: UserRole | null; aiEnabled?: boolean; name?: string; pictureUrl?: string | null }) {
@@ -128,6 +132,8 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
   const [tour, setTour] = useState(false);
   const [guidance, setGuidance] = useState(false);
   const [place, setPlace] = useState<PagePlace | null>(null);
+  // F2-58: a part asked for that is not on this Work Order (e.g. no job checklist) is explained, not ignored.
+  const [placeMissing, setPlaceMissing] = useState<PagePlace | null>(null);
   const [whoOnJob, setWhoOnJob] = useState<"lead" | "checker" | "both" | null>(null);
   // F2-45: scroll to the part of the page asked for, outline it for a few seconds, and close the panel.
   function goTo(target: PagePlace) {
@@ -153,7 +159,9 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
     setGuidance(Boolean(workOrder) && asksForGuidance(query));
     setWhoOnJob(workOrder ? asksWhoOnJob(query) : null);
     const wanted = workOrder ? placeAsked(query) : null;
-    setPlace(wanted && wanted.ids.some((id) => document.getElementById(id)) ? wanted : null);
+    const onPage = Boolean(wanted && wanted.ids.some((id) => document.getElementById(id)));
+    setPlace(wanted && onPage ? wanted : null);
+    setPlaceMissing(wanted && !onPage ? wanted : null);
     setPageGuidance(!workOrder && asksForGuidance(query));
     void findPlaces();
     void findPeople();
@@ -259,7 +267,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
           </div>
         </div>
       )}
-      {tour && workOrder && <WorkOrderTour steps={withNextStep(workOrderTour(workOrder.status, role, workOrder.inHouse, Boolean(workOrder.checklist), { part: workOrder.part, lead: workOrder.lead, checker: workOrder.checker, todo: workOrder.todo }), stage?.advice, workOrder.todo)} name={name} onClose={() => setTour(false)} />}
+      {tour && workOrder && <WorkOrderTour steps={withNextStep(workOrderTour(workOrder.status, role, workOrder.inHouse, Boolean(workOrder.checklist), { part: workOrder.part, lead: workOrder.lead, checker: workOrder.checker, todo: workOrder.todo }), stage?.advice, workOrder.todo, workOrder.status)} name={name} onClose={() => setTour(false)} />}
       {firstTip && !open && !tour && !remind && (
         <div role="status" className="fixed bottom-20 right-4 z-40 w-72 rounded-2xl border border-violet-300 bg-violet-50 p-3 text-sm shadow-lg print:hidden">
           <p className="font-semibold text-violet-950">First time on a Work Order? I can walk you through this one, step by step.</p>
@@ -520,6 +528,13 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
                   <p className="mt-1 text-xs text-slate-600">Press a name to open their card in Our team: email (Send email) and phone.</p>
                   {workOrder.part === "lead" && whoOnJob !== "checker" && <p className="mt-1 font-semibold">That is you.</p>}
                   {workOrder.part === "checker" && whoOnJob !== "lead" && <p className="mt-1 font-semibold">That is you.</p>}
+                </div>
+              )}
+              {asked && placeMissing && workOrder && (
+                <div className="mt-2 rounded-lg border-2 border-amber-400 bg-amber-50 p-3 text-sm text-amber-950" data-testid="ollie-place-missing">
+                  {placeMissing.ids.includes("job-checklist")
+                    ? <p><strong>{workOrder.reference} has no job checklist.</strong> Job checklists come with planned maintenance Work Orders raised by the maintenance plan (for example the weekly sprinkler pump test). This one was {workOrder.duplicate ? "copied from another Work Order (Duplicate as draft), and a copy does not carry the checklist" : "not raised by the maintenance plan"}. Use the Work Order the plan raised for this week, or ask a Supervisor.</p>
+                    : <p><strong>{placeMissing.label}</strong> is not on {workOrder.reference} at this stage ({workOrder.status.replaceAll("_", " ")}). It appears when that step is reached; the Workflow timeline shows who acts next.</p>}
                 </div>
               )}
               {asked && place && (
