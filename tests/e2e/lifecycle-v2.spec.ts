@@ -140,9 +140,7 @@ test.describe("Work Order Lifecycle v2", () => {
     await page.getByRole("button", { name: "Save Work Record" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Work record saved" })).toBeVisible();
     await workspace(page, workOrderId, "actual_cost", { cost_type: "service", description: "Contractor repair", unit: "job", quantity: 1, unit_rate: 620 });
-    await page.reload();
-    await page.getByRole("button", { name: "Confirm Actual Costing" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Actual costing confirmed" })).toBeVisible();
+    // F2-43 (owner, 6 Dec 2026): for contractor work the final charge is saved before Confirm Actual Costing.
     // D-19/D-24: a variation order (S$620 against the S$650 quotation); the final cost and the contractor's revised
     // quotation go in with the submission for review, before the second Technician endorses (D-20).
     await workspace(page, workOrderId, "save_final_cost", { final_contractor_amount: 620, comments: "Final contractor account S$620.",
@@ -152,6 +150,10 @@ test.describe("Work Order Lifecycle v2", () => {
       multipart: { document_type: "final_invoice", record_id: String(current.data.final_cost.id), file: { name: `final-quotation-${runId}.pdf`, mimeType: "application/pdf", buffer: PDF } },
     });
     expect(finalUpload.status(), `final quotation upload: ${await finalUpload.text()}`).toBe(201);
+    await page.reload();
+    await page.waitForLoadState("load");
+    await page.getByRole("button", { name: "Confirm Actual Costing" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Actual costing confirmed" })).toBeVisible();
     await page.reload();
     await page.waitForLoadState("load");
     await page.getByRole("button", { name: "Submit Physical Completion" }).click();
