@@ -1,7 +1,7 @@
 import type { UserRole } from "@/lib/auth";
 import { roleLabel, workOrderStatusLabel } from "@/lib/product-terminology";
 import { KNOWLEDGE_PACK, KNOWLEDGE_PACK_UPDATES, KNOWLEDGE_PACK_VERSION } from "@/lib/help/knowledge-pack";
-import { guideForPath } from "@/lib/help/guide-content";
+import { guideForPath, searchHelp, stepsFor } from "@/lib/help/guide-content";
 
 export type LearningForPrompt = { work_order_number: string; work_order_title: string; confirmed_cause: string | null; fix_that_worked: string | null; tip: string | null; proven: boolean; repeat_fault: boolean };
 export type AssistantContext = {
@@ -12,6 +12,9 @@ export type AssistantContext = {
   assistantName?: string;
   learnings?: readonly LearningForPrompt[];
   teamAnswers?: ReadonlyArray<{ question: string; answer: string }>;
+  /** The question is used to pick the most relevant prepared answers; draft mode asks for a reusable answer. */
+  question?: string;
+  draft?: boolean;
 };
 
 export const ASSISTANT_RULES = `You are {NAME}, the FMWorks assistant inside the FMWorks app (keep any personality light and never let it get in the way of the steps). You help the signed-in person find their way around FMWorks and do their part of a Work Order.
@@ -29,6 +32,8 @@ Rules:
 
 export function buildSystemPrompt(context: AssistantContext): string {
   const guide = guideForPath(context.path);
+  const pageSteps = guide ? stepsFor(guide, context.role).slice(0, 10) : [];
+  const prepared = context.question ? searchHelp(context.question, context.role, 6) : [];
   const workOrder = context.workOrder
     ? `They are looking at Work Order ${context.workOrder.reference}, status "${workOrderStatusLabel(context.workOrder.status)}"${context.workOrder.inHouse ? " (in-house work: no quotation, invoice or payment)" : ""}.`
     : "They are not looking at a particular Work Order.";
@@ -37,11 +42,20 @@ export function buildSystemPrompt(context: AssistantContext): string {
     + [item.confirmed_cause && `cause: ${item.confirmed_cause}`, item.fix_that_worked && `fix: ${item.fix_that_worked}`, item.tip && `tip: ${item.tip}`].filter(Boolean).join("; "),
   ).join("\n");
   const team = (context.teamAnswers ?? []).slice(0, 60).map((item) => `- Q: ${item.question}\n  A: ${item.answer}`).join("\n");
+  const page = pageSteps.length
+    ? `Steps for this page, in the app's own words (use these first):\n${pageSteps.map((step, index) => `${index + 1}. ${step}`).join("\n")}`
+    : "There are no written page steps for this page.";
+  const preparedText = prepared.length
+    ? `Prepared answers most relevant to this question (use these before the general pack):\n${prepared.map((item) => `- Q: ${item.question}\n  A: ${item.answer}`).join("\n")}`
+    : "";
   return `${ASSISTANT_RULES.replace("{NAME}", context.assistantName?.trim() || "Ollie")}
+${context.draft ? "\nYou are drafting a reusable answer for the site team to review. Write the answer Ollie should give next time. Use the page steps and prepared answers first. Keep it under 3,000 characters, in at most 8 numbered steps, and do not say that you drafted it or mention being an AI.\n" : ""}
 ${team ? `\nAnswers written by this site's team (use these first; they override the pack):\n${team}\n` : ""}
 ${learnt ? `\nWhat this site's team learnt on similar Work Orders:\n${learnt}\n` : ""}
 
-The person: role ${roleLabel(context.role)}. Page: ${guide?.title ?? context.path}. ${workOrder}
+The person: role ${roleLabel(context.role)}. The page they are on: ${guide?.title ?? context.path}. ${workOrder}
+${page}
+${preparedText}
 
 Updates since the pack was written (these override the pack):
 ${KNOWLEDGE_PACK_UPDATES}

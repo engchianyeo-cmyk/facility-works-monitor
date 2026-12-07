@@ -26,7 +26,8 @@ export const KNOWLEDGE_PACK_UPDATES = `- Facility 2 — Pharma Warehouse now exi
 - Maintenance plan (header > Maintenance plan, /maintenance-plan): equipment grouped by daily, weekly, monthly, quarterly, six-monthly and annual tasks, the Technician responsible for each task and the O&M manual. A Supervisor or Facility Manager of the facility, or the Super-Administrator, assigns the Technician (Work Orders created from that task then go to them) and uploads O&M manuals (PDF or image, up to 50 MB). Everyone at the facility can read the plan and open the manuals; the manual also shows on the Work Order's asset panel. Daily checks marked Draft are proposed and wait for the owner.
 - Assets: "Download asset list (Excel)" on the Asset Registry saves the list (with the current filters) as a file Excel opens.
 - Preventive maintenance: Upcoming Maintenance shows servicing due within 1, 3, 6 or 12 months. Step 1 lists servicing due up to a date from each PM requirement's interval; step 2 creates the Work Orders for what is due. Nothing appears until PM requirements exist for the equipment.
-- The assistant keeps the questions people ask (role and page only, never names) and whether the answer helped; the Super-Administrator, Facility Administrators and Facility Managers answer them under Administration > Assistant, and the assistant gives those answers from then on.`;
+- The assistant keeps the questions people ask (role and page only, never names) and whether the answer helped; the Super-Administrator, Facility Administrators and Facility Managers answer them under Administration > Assistant, and the assistant gives those answers from then on.
+- Assigning a Technician to a Work Order is not done on the Maintenance plan page. Open the Work Order, then under Who does the work press Assign for the Lead Technician and name a different Technician of the facility as Checking Technician. The Maintenance plan's Technician is only the default for future planned jobs.`;
 
 export const KNOWLEDGE_PACK = `## Part 2 — What FMWorks is
 
@@ -405,4 +406,7 @@ Roles for setting up (from the M29 update, November 2026):
 - A **facility switch** above the Work Orders list (for anyone who can see several facilities) shows one facility or all.
 - After testing, the Super-Administrator clears test accounts with **Remove personal details** (Users page): name,
   email and contact number are deleted, the email is freed, and their records stay as "Former user NNNN".
+- Ollie's AI reads the page's own steps and the prepared answers closest to the question. Under **Administration >
+  Assistant**, an editor can press **Draft with AI** on a question or **Teach a whole page**, then check, edit and
+  save the draft; Ollie never saves a draft by itself.
 `;

@@ -1,6 +1,7 @@
 import { getCurrentIdentity } from "@/lib/auth";
 import { loadAssistantSettings } from "@/lib/assistant/settings";
 import { assistantAiEnabled } from "@/lib/assistant/config";
+import { PAGE_GUIDES, stepsFor } from "@/lib/help/guide-content";
 import { createClient } from "@/lib/supabase/server";
 import AssistantSettingsForm from "@/components/help/assistant-settings-form";
 import AssistantTeaching, { type AskedQuestion, type TeamAnswerRow } from "@/components/help/assistant-teaching";
@@ -26,6 +27,12 @@ export default async function AssistantAdministrationPage({ searchParams }: { se
     supabase.from("assistant_questions").select("id,asker_role,page_path,question,answered_by,matched_answer,ai_answer,helpful,created_at").order("created_at", { ascending: false }).limit(150),
     supabase.from("assistant_answers").select("id,question,answer,keywords,active,source_question_id,updated_at").order("updated_at", { ascending: false }).limit(300),
   ]);
+  const pageGuides = PAGE_GUIDES.map((guide) => ({
+    path: guide.paths[0],
+    title: guide.title,
+    question: `How do I use the ${guide.title} page?`,
+    answer: [guide.intro, ...stepsFor(guide, identity.role)].join("\n").slice(0, 3000),
+  }));
   return (
     <main className="mx-auto max-w-4xl space-y-6 p-4 sm:p-8">
       <div>
@@ -33,7 +40,7 @@ export default async function AssistantAdministrationPage({ searchParams }: { se
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">Assistant</h1>
         <p className="mt-1 text-sm text-slate-500">{settings.name} helps people on every page (the Help button). It learns from the questions people ask: answer the ones it could not, and it gives your answer from then on.</p>
       </div>
-      <AssistantTeaching teach={teach} name={settings.name} questions={(questions.data ?? []) as AskedQuestion[]} answers={(answers.data ?? []) as TeamAnswerRow[]} />
+      <AssistantTeaching teach={teach} name={settings.name} questions={(questions.data ?? []) as AskedQuestion[]} answers={(answers.data ?? []) as TeamAnswerRow[]} aiEnabled={assistantAiEnabled()} pageGuides={pageGuides} />
       {identity.role === "administrator" && <>
         <h2 className="text-xl font-bold text-slate-900">Name and picture</h2>
         <AssistantSettingsForm name={settings.name} pictureUrl={settings.pictureUrl} />

@@ -28,7 +28,7 @@ import ActualWorkTimes from "@/components/work-orders/actual-work-times";
 import TechnicianEndorsement, { type Endorsement, type QuotationSummary } from "@/components/work-orders/technician-endorsement";
 import WorkCompletionSteps, { type CompletionStep } from "@/components/work-orders/work-completion-steps";
 import { DEFAULT_ENDORSEMENT_STAGE, endorsementStageLabel } from "@/lib/facility-settings";
-import { nextStepKey, responsibilityFor, stepPassedOver, type Responsibility, type ResponsibilityContext, type TimelineStepKey } from "@/lib/work-orders/timeline-responsibility";
+import { appointedTechniciansNext, nextStepKey, responsibilityFor, stepPassedOver, type Responsibility, type ResponsibilityContext, type TimelineStepKey } from "@/lib/work-orders/timeline-responsibility";
 import { canMutateWorkOrderEvidence } from "@/lib/evidence";
 import WorkOrderActions from "@/components/work-orders/work-order-actions";
 import DraftNextSteps from "@/components/work-orders/draft-next-steps";
@@ -772,6 +772,8 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   // Owner, 6 Dec 2026 (F2-57): when the next step is someone else's, the timeline still sends each person to their own part:
   // a Supervisor to the person he must assign or the decision he must make; a Technician to his Lead or Checking duty.
   const approverRole = ["supervisor", "facility_manager", "approver", "administrator"].includes(identity.role);
+  // F2-62 (owner, 7 Dec 2026): both are named, so say plainly who acts next, by name.
+  const appointedNow = approverRole ? appointedTechniciansNext(status, resolvedAssignee, secondTechnicianName) : null;
   const yourPart: { text: string; href: string } | null = nextResponsibility?.viewerIsResponsible || ["closed", "cancelled"].includes(status) ? null
     : approverRole
       ? (!order.assigned_technician_id && canSetTechnician(identity.role, status) ? { text: "assign the Lead Technician", href: "#lead-technician" }
@@ -780,6 +782,8 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         : checkerNotSignedIn && canSetSecondTechnician(identity.role, status) ? { text: "the Checking Technician has never signed in: name another", href: "#technician-2" }
         : status === "completed" ? { text: "after the endorsement, review the work and Approve as Completed", href: "#verification-readiness" }
         : status === "reviewed" ? { text: "check the payment step (contractor invoice or No payment required)", href: "#payment-heading" }
+        : appointedNow ? { text: `nothing else to do now — you have appointed ${appointedNow.lead} (Lead) and ${appointedNow.checker} (Checking); next ${appointedNow.lead} ${appointedNow.action}; you will be told when it is your turn (${appointedNow.turn})`, href: "#people-on-this-job" }
+        : nextResponsibility ? { text: `nothing to press now; next ${nextResponsibility.who} (${nextResponsibility.role}) to ${nextResponsibility.action}`, href: "#people-on-this-job" }
         : { text: "nothing to press now; check who is on the job", href: "#people-on-this-job" })
     : identity.role === "technician"
       ? (order.assigned_technician_id === identity.userId ? { text: ["assigned", "in_progress"].includes(status) ? "you are the Lead Technician: your steps to submit" : "you are the Lead Technician: see what happens next", href: ["assigned", "in_progress"].includes(status) ? "#work-completion-steps" : "#execution-title" }
@@ -797,6 +801,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       <HelpContext id={id} reference={order.work_order_number ?? "Work Order"} status={status} inHouse={Boolean(order.in_house_work)} missing={draftMissing.map(String)} checklist={checklist.items.length > 0}
         part={order.assigned_technician_id === identity.userId ? "lead" : secondTechnicianId && secondTechnicianId === identity.userId ? "checker" : ["supervisor", "facility_manager", "approver", "administrator"].includes(identity.role) ? "approver" : order.requested_by === identity.userId ? "raiser" : "none"}
         lead={resolvedAssignee ?? undefined} checker={secondTechnicianName ?? undefined}
+        viewerIsNext={Boolean(nextResponsibility?.viewerIsResponsible)}
         duplicate={Boolean((order as { duplicated_from_id?: string | null }).duplicated_from_id)}
         people={[
           { part: "Lead Technician (does the work)", name: resolvedAssignee ?? "not assigned yet", id: order.assigned_technician_id ?? null },
@@ -825,6 +830,8 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
           viewerResponsible: isPreparer(context) || order.assigned_technician_id === identity.userId,
           draftToFinish: status === "draft" && isPreparer(context) && approvalReadiness?.ready === false,
           waitingFor: nextResponsibility && !nextResponsibility.viewerIsResponsible ? `${nextResponsibility.who} (${nextResponsibility.role}) to ${nextResponsibility.action}` : null,
+          // F2-63 (owner, 7 Dec 2026): every Work Order names who does the next task, by name and role.
+          nextBy: nextResponsibility && !nextResponsibility.viewerIsResponsible ? `Next: ${nextResponsibility.who} (${nextResponsibility.role}): ${nextResponsibility.action}.` : null,
           // Owner, 2 Dec 2026: who does and who checks the job, and who is on duty this shift.
           checker: secondTechnicianName,
           workSubmitted: ["completed", "reviewed", "closed"].includes(status),

@@ -53,6 +53,15 @@ describe("D-58 option A: in-app AI assistant", () => {
     expect(buildSystemPrompt({ role: "approver", displayName: "A", path: "/" })).toContain("You are Ollie");
   });
 
+  it("gives the AI the page's own steps, the prepared answers and a draft mode", () => {
+    const prompt = buildSystemPrompt({ role: "technician", displayName: "T", path: "/work-orders/abc", question: "How do I mark the location on the drawing?" });
+    expect(prompt).toContain("Steps for this page, in the app's own words");
+    expect(prompt).toContain("Prepared answers most relevant to this question");
+    expect(prompt).toContain("How do I mark the location on the drawing?");
+    expect(buildSystemPrompt({ role: "facility_manager", displayName: "F", path: "/administration/assistant", question: "How do I teach Ollie?", draft: true }))
+      .toContain("drafting a reusable answer");
+  });
+
   it("reminds about sounds a day after they were turned off, once a day", () => {
     const now = 10 * REMIND_AFTER_MS;
     expect(shouldRemind({ sound: true, voice: false, offSince: null, remindedAt: null }, now)).toBe(false);

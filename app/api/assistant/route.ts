@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentIdentity } from "@/lib/auth";
-import { ASSISTANT_HOURLY_LIMIT, ASSISTANT_MAX_QUESTION, assistantAiEnabled, assistantModel, looksSensitive } from "@/lib/assistant/config";
+import { ASSISTANT_HOURLY_LIMIT, ASSISTANT_MAX_QUESTION, assistantAiEnabled, looksSensitive } from "@/lib/assistant/config";
+import { askAnthropic, assistantFailureReason } from "@/lib/assistant/anthropic";
 import { buildSystemPrompt, type LearningForPrompt } from "@/lib/assistant/prompt";
 import { loadAssistantSettings } from "@/lib/assistant/settings";
 import { createClient } from "@/lib/supabase/server";
@@ -54,27 +55,17 @@ export async function POST(request: Request) {
   const learnings = (((matches as { data: unknown }).data ?? []) as LearningForPrompt[]).slice(0, 5);
 
   try {
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": String(process.env.ANTHROPIC_API_KEY),
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: assistantModel(),
-        max_tokens: 700,
-        system: buildSystemPrompt({ role: identity.role, displayName: identity.displayName, path, workOrder, assistantName: settings.name, learnings, teamAnswers }),
-        messages: [{ role: "user", content: question }],
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    const result = (await response.json().catch(() => null)) as { content?: Array<{ type: string; text?: string }> } | null;
-    const answer = result?.content?.filter((part) => part.type === "text").map((part) => part.text ?? "").join("\n").trim();
-    if (!response.ok || !answer) {
-      console.warn("[assistant] AI service error", { status: response.status });
-      return NextResponse.json({ error: "The AI assistant could not answer just now. Use the prepared answers or try again." }, { status: 502 });
+    const result = await askAnthropic(buildSystemPrompt({ role: identity.role, displayName: identity.displayName, path, workOrder, question, assistantName: settings.name, learnings, teamAnswers }), question);
+    if (!result.ok) {
+      console.warn("[assistant] AI service error", { status: result.status, type: result.type, message: result.message });
+      const reason = assistantFailureReason(result);
+      return NextResponse.json({
+        error: identity.role === "administrator"
+          ? `The AI assistant could not answer just now. Anthropic said: ${reason}.`
+          : "The AI assistant could not answer just now. Use the prepared answers or try again.",
+      }, { status: 502 });
     }
+    const answer = result.answer;
     // M33: keep the question and the AI's answer (role and page only) so the team can check and improve it.
     const { data: kept } = await supabase.rpc("log_assistant_question", { p_question: question, p_path: path, p_answered_by: "ai", p_matched: null, p_ai_answer: answer.slice(0, 8000) });
     return NextResponse.json({ answer, questionId: (kept as { id?: string } | null)?.id ?? null }, { headers: { "cache-control": "no-store" } });

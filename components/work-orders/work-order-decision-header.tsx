@@ -22,6 +22,8 @@ type Props = {
     onDuty?: { shift: string; technicians: string[]; supervisor: string | null } | null;
     /** Owner, 3 Dec 2026: who raised it and who approved it; finished jobs say so instead of duty tags. */
     raisedBy?: string | null; approvedBy?: string | null; completedBy?: string | null; status?: string;
+    /** F2-63 (owner, 7 Dec 2026): the same next step the timeline uses, by name and role. */
+    nextBy?: string | null;
   };
 };
 
@@ -125,6 +127,7 @@ export default function WorkOrderDecisionHeader({
             <p className="mt-2 font-black">{nextAction
               ?? (assignLeadHref && !responsibility?.technician && !finished ? "Assign the Lead Technician"
                 : responsibility?.draftToFinish ? "Finish the next steps below, then submit for approval"
+                : responsibility?.nextBy ? responsibility.nextBy
                 : responsibility && !responsibility.viewerResponsible ? "No action for you on this Work Order"
                 : responsibility?.waitingFor ? `Waiting for ${responsibility.waitingFor}`
                 : "No action needed from you right now")}</p>

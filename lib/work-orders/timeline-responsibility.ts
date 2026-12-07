@@ -34,6 +34,19 @@ export type Responsibility = {
   viewerIsResponsible: boolean;
 };
 
+/** F2-62 (owner, 7 Dec 2026): both people are appointed, so say by name who acts next. */
+export type AppointedTechniciansNext = { lead: string; checker: string; action: string; turn: "approval" | "review" };
+
+export function appointedTechniciansNext(status: string, lead?: string | null, checker?: string | null): AppointedTechniciansNext | null {
+  const leadName = lead?.trim();
+  const checkerName = checker?.trim();
+  if (!leadName || !checkerName) return null;
+  if (status === "draft") return { lead: leadName, checker: checkerName, action: "finishes the Draft and presses Submit for approval", turn: "approval" };
+  if (status === "approved" || status === "assigned") return { lead: leadName, checker: checkerName, action: "starts the work", turn: "review" };
+  if (status === "in_progress") return { lead: leadName, checker: checkerName, action: "finishes the work and presses Submit Physical Completion", turn: "review" };
+  return null;
+}
+
 const APPROVERS = ["approver", "supervisor", "facility_manager", "administrator"];
 
 export function responsibilityFor(key: TimelineStepKey, ctx: ResponsibilityContext): Responsibility {

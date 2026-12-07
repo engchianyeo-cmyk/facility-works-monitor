@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { didYouMean, searchHelp, stageAdvice, starterQuestions } from "@/lib/help/guide-content";
+import { didYouMean, guideForPath, relatedFaqs, searchHelp, stageAdvice, starterQuestions } from "@/lib/help/guide-content";
 import { placeAsked, roadAhead, workOrderTour } from "@/lib/help/work-order-tour";
 import { asksAboutMyChecker, asksWhoOnJob, checkerSummary } from "@/lib/help/checker";
 import { canTakeOver } from "@/lib/work-orders/permissions";
+import { appointedTechniciansNext } from "@/lib/work-orders/timeline-responsibility";
 import { supersededPart } from "@/lib/notices";
 import { durationText, eventLabel, outcomeLine } from "@/lib/work-orders/job-report";
 import { validateEvidenceFile } from "@/lib/evidence";
@@ -373,7 +374,8 @@ describe("F2-28 Who does the work names the Lead and the Checking Technician", (
 /** F2-29 (owner, 4 Dec 2026): WhatsApp after assigning asked for a QR code or the phone number; "hold the whatsapp feature for now". */
 describe("F2-29 WhatsApp on hold; notices and emails name the Lead and the Checking Technician", () => {
   it("keeps the WhatsApp button off after assigning", () => {
-    expect(read("components/work-orders/work-order-assignment.tsx")).toContain("const WHATSAPP_ON_ASSIGN = false;");
+    expect(read("components/work-orders/work-order-assignment.tsx")).toContain("export const WHATSAPP_ON_ASSIGN = false;");
+    expect(read("components/work-orders/technician-picker.tsx")).toContain("{WHATSAPP_ON_ASSIGN && message && !second");
     expect(read("components/work-orders/whatsapp-tell.tsx")).toContain("https://wa.me/${number}?text=${text}");
   });
   it("says who leads and who checks, and which one the reader is", async () => {
@@ -511,7 +513,7 @@ describe("F2-38 one honest next step for each person at each stage", () => {
     expect(stageAdvice("cancelled", "technician", true, { ...job, part: "checker" })?.advice).not.toContain("raise it again");
     expect(stageAdvice("cancelled", "technician", true, { ...job, part: "lead" })?.advice).toContain("raise it again");
     expect(stageAdvice("approved", "technician", true, { ...job, part: "lead" })?.advice).not.toContain("For contractor work");
-    expect(stageAdvice("in_progress", "supervisor", true, { ...job, part: "approver" })?.advice).toContain("Nothing for you now");
+    expect(stageAdvice("in_progress", "supervisor", true, { ...job, part: "approver" })?.advice).toContain("You have appointed Ben Tan (Lead) and Eric Wong (Checking). Next: Ben Tan finishes the work and presses Submit Physical Completion.");
     expect(workOrderTour("cancelled", "supervisor", true, true, job).map((s) => s.title)).toEqual(["Let's go through this Work Order", "2 · Cancelled", "That's it"]);
     expect(workOrderTour("in_progress", "finance", true, true, job).map((s) => s.title)).toContain("2 · Nothing for Finance yet");
   });
@@ -776,5 +778,107 @@ describe("F2-60 a planned maintenance job cannot be copied", () => {
     const answer = searchHelp("What is the purpose of Duplicate as draft?", "technician")[0]?.answer ?? "";
     expect(answer).toContain("Copying is for ordinary repair jobs only");
     expect(answer).toContain("cannot be copied by hand");
+  });
+});
+
+/** F2-64 (owner, 7 Dec 2026; first prepared as "F2-61", renumbered because F2-61 is now the AI error): on Home, Ollie sent a Supervisor to the Maintenance plan instead of the Work Order's assign box. */
+describe("F2-64 Ollie sends a Supervisor to the Work Order, not the Maintenance plan, to assign", () => {
+  it("says there is no separate assign page and to open the Work Order", () => {
+    const answer = searchHelp("goto the assign technician page", "supervisor")[0]?.answer ?? "";
+    expect(answer).toContain("There is no separate assign page");
+    expect(answer).toContain("open Work Orders");
+    expect(answer).toContain("Who does the work");
+    expect(answer).toContain("Maintenance plan");
+  });
+  it("offers that answer on Home to approvers", () => {
+    expect(relatedFaqs(guideForPath("/"), "supervisor").map((faq) => faq.id)).toContain("assign-recommended");
+  });
+  it("tells the AI the same thing in the knowledge-pack updates", () => {
+    const pack = read("lib/help/knowledge-pack.ts");
+    expect(pack).toContain("Assigning a Technician to a Work Order is not done on the Maintenance plan page");
+    expect(pack).toContain("under Who does the work press Assign");
+    expect(pack).toContain("only the default for future planned jobs");
+  });
+});
+
+/** F2-61 (owner, 7 Dec 2026): "Log Anthropic's error type and message ... For the Super-Administrator only, show the reason." */
+describe("F2-61 the AI failure says why, to the Super-Administrator", () => {
+  it("logs the status, type and message, and shows the reason only to an administrator", () => {
+    const route = read("app/api/assistant/route.ts");
+    const helper = read("lib/assistant/anthropic.ts");
+    expect(helper).toContain('console.warn("[assistant] AI service error", { status: response.status, type, message })');
+    expect(helper).toContain('"anthropic-version": "2023-06-01"');
+    expect(route).toContain('identity.role === "administrator"');
+    expect(route).toContain("Anthropic said: ${reason}");
+    expect(route).not.toContain("console.warn(\"[assistant] AI service error\", { status: response.status, key");
+  });
+});
+
+/** F2-62 (owner, 7 Dec 2026): "a clear-cut answer for the Supervisor once both technicians are appointed." */
+describe("F2-62 the Supervisor is told plainly who acts next, by name", () => {
+  it("names both appointed people and the Lead's next action at Draft", () => {
+    const advice = stageAdvice("draft", "supervisor", false, { part: "approver", lead: "Hari Nair", checker: "Farid Ismail" })?.advice ?? "";
+    expect(advice).toContain("You have appointed Hari Nair (Lead) and Farid Ismail (Checking).");
+    expect(advice).toContain("Next: Hari Nair finishes the Draft and presses Submit for approval.");
+    expect(advice).toContain("You will be told when it is your turn (approval).");
+    expect(stageAdvice("draft", "supervisor", false, { part: "approver", lead: "Hari Nair", checker: "Farid Ismail", viewerIsNext: true })?.advice)
+      .not.toContain("Nothing else for you to do now");
+  });
+  it("gives the right next action at each stage, and says nothing until both are named", () => {
+    expect(appointedTechniciansNext("assigned", "Hari", "Farid")?.action).toBe("starts the work");
+    expect(appointedTechniciansNext("in_progress", "Hari", "Farid")?.action).toContain("Submit Physical Completion");
+    expect(appointedTechniciansNext("draft", "Hari", null)).toBeNull();
+    expect(appointedTechniciansNext("submitted", "Hari", "Farid")).toBeNull();
+  });
+  it("puts the same plain answer in the timeline's Your part", () => {
+    expect(page).toContain("you have appointed ${appointedNow.lead} (Lead) and ${appointedNow.checker} (Checking)");
+    expect(page).toContain("appointedTechniciansNext(status, resolvedAssignee, secondTechnicianName)");
+    expect(page).toContain("viewerIsNext={Boolean(nextResponsibility?.viewerIsResponsible)}");
+    expect(read("components/help/help-panel.tsx")).toContain("viewerIsNext: workOrder.viewerIsNext");
+  });
+});
+
+/** F2-63 (owner, 7 Dec 2026): "every Work Order says who does the next task, by name and role." */
+describe("F2-63 the header, timeline and Ollie name the same next person", () => {
+  it("replaces the anonymous header line with the timeline's named next step", () => {
+    expect(read("components/work-orders/work-order-decision-header.tsx")).toContain("responsibility?.nextBy ? responsibility.nextBy");
+    expect(page).toContain("nextBy: nextResponsibility && !nextResponsibility.viewerIsResponsible ? `Next: ${nextResponsibility.who} (${nextResponsibility.role}): ${nextResponsibility.action}.` : null");
+  });
+  it("keeps the Technician picker's WhatsApp block behind the same switch", () => {
+    expect(read("components/work-orders/technician-picker.tsx")).toContain("import { WHATSAPP_ON_ASSIGN }");
+    expect(read("components/work-orders/work-order-assignment.tsx")).toContain("export const WHATSAPP_ON_ASSIGN = false;");
+  });
+});
+
+/** F2-65 (owner, 7 Dec 2026): "Can we try Level 2 and see if this works?" */
+describe("F2-65 Level 2: Ollie sees the page and drafts team answers", () => {
+  it("gives every question a Draft with AI button, and every page a guide draft", () => {
+    const teaching = read("components/help/assistant-teaching.tsx");
+    expect(teaching).toContain("Draft with AI");
+    expect(teaching).toContain('data-testid="ollie-draft-ai"');
+    expect(teaching).toContain("Draft with AI is hidden because the AI is switched off");
+    expect(teaching).toContain("Teach a whole page");
+    expect(teaching).toContain('data-testid="ollie-teach-page"');
+    expect(teaching).toContain("/api/assistant/draft");
+    const adminPage = read("app/administration/assistant/page.tsx");
+    expect(adminPage).toContain("PAGE_GUIDES.map((guide) =>");
+    expect(adminPage).toContain("stepsFor(guide, identity.role)");
+    expect(adminPage).toContain("pageGuides={pageGuides}");
+  });
+  it("tells the AI the page's own steps, the best prepared answers and the question", () => {
+    const prompt = read("lib/assistant/prompt.ts");
+    expect(prompt).toContain("Steps for this page, in the app's own words");
+    expect(prompt).toContain("Prepared answers most relevant to this question");
+    expect(prompt).toContain("You are drafting a reusable answer");
+    const draftRoute = read("app/api/assistant/draft/route.ts");
+    expect(draftRoute).toContain("draft: true");
+    expect(draftRoute).toContain("question");
+    expect(draftRoute).toContain("assistantFailureReason(result)");
+  });
+  it("keeps the draft for editors only and says the AI is off when it is off", () => {
+    const draftRoute = read("app/api/assistant/draft/route.ts");
+    expect(draftRoute).toContain('["administrator", "facility_administrator", "facility_manager"].includes(identity.role)');
+    expect(draftRoute).toContain("The AI assistant is not switched on for this system.");
+    expect(draftRoute).not.toContain('from("assistant_answers").insert');
   });
 });

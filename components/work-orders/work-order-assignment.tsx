@@ -6,8 +6,8 @@ import type { AssignmentType } from "@/lib/work-orders/types";
 import WhatsAppTell from "@/components/work-orders/whatsapp-tell";
 
 type Assignee = { id: string; name: string; detail?: string | null };
-/** On hold (owner, 4 Dec 2026). */
-const WHATSAPP_ON_ASSIGN = false;
+/** On hold (owner, 4 Dec 2026). F2-63: the Technician picker follows the same switch. */
+export const WHATSAPP_ON_ASSIGN = false;
 
 export default function WorkOrderAssignment({
   workOrderId,

@@ -161,7 +161,7 @@ function otherSteps(status: string): TourStep[] {
 }
 
 export function workOrderTour(status: string, role: UserRole | null | undefined, inHouse: boolean, checklist = false,
-  job: { part?: "lead" | "checker" | "approver" | "raiser" | "none"; lead?: string; checker?: string; todo?: Array<{ label: string; href: string }> } = {}): TourStep[] {
+  job: { part?: "lead" | "checker" | "approver" | "raiser" | "none"; lead?: string; checker?: string; viewerIsNext?: boolean; todo?: Array<{ label: string; href: string }> } = {}): TourStep[] {
   // Owner, 5 Dec 2026 (F2-38): a cancelled Work Order has nothing to walk through; Finance has one part only.
   if (status === "cancelled") return [intro, { target: T.timeline, title: "2 · Cancelled", text: "This Work Order was cancelled. The red Cancelled card in the Workflow timeline says when, by whom and why; the greyed steps were never reached. Nothing to do. If the work is still needed, the Lead Technician or the person who raised it can raise it again as a new Draft." }, { target: null, title: "That's it", text: "Ask me any time with the Help button." }];
   if (role === "finance") return [intro, timeline, ["reviewed", "closed"].includes(status) && !inHouse

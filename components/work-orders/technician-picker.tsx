@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import WhatsAppTell from "@/components/work-orders/whatsapp-tell";
+import { WHATSAPP_ON_ASSIGN } from "@/components/work-orders/work-order-assignment";
 
 type Technician = { id: string; name: string; detail?: string | null };
 
@@ -84,7 +85,7 @@ export default function TechnicianPicker({ workOrderId, technicians, currentId, 
       {choices.length === 0 && <p className="text-sm text-amber-700">No other active Technicians are available.</p>}
       {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
       {message && <p className="text-sm text-emerald-700" role="status">{message}</p>}
-      {message && !second && technicians.find((t) => t.id === id) && <WhatsAppTell name={technicians.find((t) => t.id === id)!.name} reference={reference} title={title} />}
+      {WHATSAPP_ON_ASSIGN && message && !second && technicians.find((t) => t.id === id) && <WhatsAppTell name={technicians.find((t) => t.id === id)!.name} reference={reference} title={title} />}
       <button disabled={saving || !id || id === currentId} className="min-h-11 rounded-lg bg-violet-700 px-4 text-sm font-bold text-white disabled:opacity-50">
         {saving ? (second ? "Naming…" : "Assigning…") : confirming && confirming === id ? "Yes, confirm the change" : second ? (currentId ? "Change Checking Technician" : "Name Checking Technician") : (currentId ? "Change Lead Technician" : "Assign Technician")}
       </button>

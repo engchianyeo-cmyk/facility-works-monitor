@@ -108,6 +108,9 @@ Status names as the app shows them:
      can be chosen.
    - The approval must be within the person's approval limit (HLH example: Approver S$5,000, Supervisor S$20,000,
      Facility Manager S$50,000).
+
+**Assigning the people:** there is no separate assign page. On the Work Order, under **Who does the work**, press **Assign** for the Lead Technician (the Technician on duty now is recommended), then name a different Technician of the facility as Checking Technician. The Maintenance plan's Technician is only the default for future planned jobs.
+
 4. **In progress** — work done. Technician 1 records actual start and end, labour hours, work performed, after
    photos and the **final cost**. Final cost is recorded **before** marking physical completion, and Technician 1 must
    confirm the actual costing **personally** (Cost Summary › Confirm / Reconfirm Actual Costing); a confirmation by
