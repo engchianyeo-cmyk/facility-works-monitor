@@ -29,6 +29,7 @@ import TechnicianEndorsement, { type Endorsement, type QuotationSummary } from "
 import WorkCompletionSteps, { type CompletionStep } from "@/components/work-orders/work-completion-steps";
 import { DEFAULT_ENDORSEMENT_STAGE, endorsementStageLabel } from "@/lib/facility-settings";
 import { appointedTechniciansNext, nextStepKey, responsibilityFor, stepPassedOver, type Responsibility, type ResponsibilityContext, type TimelineStepKey } from "@/lib/work-orders/timeline-responsibility";
+import { contractorPaymentExpected } from "@/lib/work-orders/timeline-payment-expected";
 import { canMutateWorkOrderEvidence } from "@/lib/evidence";
 import WorkOrderActions from "@/components/work-orders/work-order-actions";
 import DraftNextSteps from "@/components/work-orders/draft-next-steps";
@@ -368,7 +369,14 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
     : [{ data: null, error: null }, { data: null, error: null }];
   // UAT 9 Nov 2026: a non-in-house Work Order approved as Completed without any contractor payment has nothing to invoice.
   const disposition = (dispositionRow.error ? null : dispositionRow.data) as { status: string | null; proposed_by: string | null; approved_at: string | null } | null;
-  const contractorPayable = paymentRow.error ? true : Boolean(paymentRow.data);
+  // F2-66: before the review, a contractor job still expects a payment; the payment
+  // assessment is only created by the review. Do not show "No payment required" yet.
+  const contractorPayable = contractorPaymentExpected({
+    status,
+    inHouse: Boolean((order as { in_house_work?: boolean }).in_house_work),
+    paymentExists: Boolean(paymentRow.data),
+    paymentLookupFailed: Boolean(paymentRow.error),
+  });
   const designatedApproverId = (facilitySettingResult.data as { designated_approver_id?: string | null } | null)?.designated_approver_id ?? null;
   const responsibilityContext: ResponsibilityContext = {
     technician1Name: order.assigned_technician_id ? nameById.get(order.assigned_technician_id) ?? resolvedAssignee ?? null : null,

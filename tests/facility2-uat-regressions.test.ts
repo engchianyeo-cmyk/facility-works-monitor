@@ -5,6 +5,7 @@ import { placeAsked, roadAhead, workOrderTour } from "@/lib/help/work-order-tour
 import { asksAboutMyChecker, asksWhoOnJob, checkerSummary } from "@/lib/help/checker";
 import { canTakeOver } from "@/lib/work-orders/permissions";
 import { appointedTechniciansNext } from "@/lib/work-orders/timeline-responsibility";
+import { contractorPaymentExpected } from "@/lib/work-orders/timeline-payment-expected";
 import { supersededPart } from "@/lib/notices";
 import { durationText, eventLabel, outcomeLine } from "@/lib/work-orders/job-report";
 import { validateEvidenceFile } from "@/lib/evidence";
@@ -880,5 +881,26 @@ describe("F2-65 Level 2: Ollie sees the page and drafts team answers", () => {
     expect(draftRoute).toContain('["administrator", "facility_administrator", "facility_manager"].includes(identity.role)');
     expect(draftRoute).toContain("The AI assistant is not switched on for this system.");
     expect(draftRoute).not.toContain('from("assistant_answers").insert');
+  });
+});
+
+/** F2-66 (owner, 7 Dec 2026): a S$900 contractor job waiting for review showed "Approve No payment required" and "Close (paid, or no payment due)". */
+describe("F2-66 a contractor job waiting for review still expects payment", () => {
+  it("does not turn a contractor job into No payment required before the review", () => {
+    expect(contractorPaymentExpected({ status: "completed", inHouse: false, paymentExists: false })).toBe(true);
+    expect(contractorPaymentExpected({ status: "reviewed", inHouse: false, paymentExists: true })).toBe(true);
+  });
+  it("uses No payment required only after review, when no payment assessment exists", () => {
+    expect(contractorPaymentExpected({ status: "reviewed", inHouse: false, paymentExists: false })).toBe(false);
+    expect(contractorPaymentExpected({ status: "closed", inHouse: false, paymentExists: false })).toBe(false);
+    expect(contractorPaymentExpected({ status: "reviewed", inHouse: false, paymentExists: false, paymentLookupFailed: true })).toBe(true);
+  });
+  it("keeps in-house work on the no-payment path", () => {
+    expect(contractorPaymentExpected({ status: "reviewed", inHouse: true, paymentExists: false })).toBe(false);
+  });
+  it("wires the rule into the Work Order page, not just the helper", () => {
+    expect(page).toContain("contractorPaymentExpected({");
+    expect(page).toContain("paymentExists: Boolean(paymentRow.data)");
+    expect(page).toContain("paymentLookupFailed: Boolean(paymentRow.error)");
   });
 });
