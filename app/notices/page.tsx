@@ -83,6 +83,13 @@ export default async function MyNoticesPage({ searchParams }: { searchParams: Pr
         workOrderLabel: `Planned maintenance setting · ${String(row.payload?.facility ?? "facility")}`,
         text: pmModeNoticeText(row.payload), href: "/maintenance-plan", waiting: false, current: current.has(row.id), statusLabel: null };
     }
+    // F2-68 (owner, 8 Dec 2026): never throw a Finance notice away; tell the Super-Administrator and ask for Finance staff.
+    if (row.event_type === "finance_notice_undeliverable") {
+      return { id: row.id, ids, repeats: 1, createdAt: row.created_at, read, emailStatus, workOrderId: row.work_order_id,
+        workOrderLabel: `Finance notice not delivered${row.payload?.facility ? ` · ${String(row.payload.facility)}` : ""}`,
+        text: "A Finance notice could not be delivered because this facility has no Finance member. Add Finance staff under Administration → Facilities → Staff, then check the invoice.",
+        href: "/administration/facilities", waiting: true, current: current.has(row.id), statusLabel: null };
+    }
     const order = row.work_order_id ? orderOf.get(row.work_order_id) : undefined;
     const meaning = noticeText(row.event_type);
     const jobPeople = order ? { leadId: order.assigned_technician_id, lead: order.assigned_technician_id ? nameOf.get(order.assigned_technician_id) ?? null : null,

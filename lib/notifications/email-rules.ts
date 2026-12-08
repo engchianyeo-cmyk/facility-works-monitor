@@ -13,7 +13,7 @@ export const ACTION_EVENTS: Record<string, string[]> = {
   // contractor: the approved amount, invoice to follow), with the Job Completion Report.
   finance: ["work_order_invoice_uploaded", "work_order_completed"],
   technician: ["work_order_approved", "work_order_technician_assigned", "work_order_returned_to_draft", "work_order_second_technician_named", "work_order_endorsement_due"],
-  approver: ["work_order_submitted_for_approval", "work_order_emergency_started", "work_order_endorsed"],
+  approver: ["work_order_submitted_for_approval", "work_order_emergency_started", "work_order_endorsed", "finance_notice_undeliverable"],
 };
 
 export function emailRule(event: string, role: string | null | undefined): "send" | "in_app" {
@@ -97,8 +97,22 @@ function buildCompletedEmail(input: NoticeEmailInput): EmailMessage {
   return { subject, text, html: layout(`${number} — Completed`, [greeting, next], rows, button) };
 }
 
+/** F2-68 (owner, 8 Dec 2026): a Finance notice must never vanish. Tell the Super-Administrator and ask for Finance staff. */
+function buildUndeliverableEmail(input: NoticeEmailInput): EmailMessage {
+  const number = input.workOrderNumber ?? "Work Order";
+  const href = `${input.appOrigin}/administration/facilities`;
+  const subject = `[FMWorks] Finance notice not delivered: ${number} — ${input.title}`;
+  const greeting = `Hello ${input.recipientName?.trim() || "there"},`;
+  const what = `A Finance notice for ${number} ${input.title} could not be delivered because ${input.facility ?? "this facility"} has no Finance member.`;
+  const rows: Array<[string, string]> = [["Work Order", `${number} ${input.title}`], ["Facility", input.facility ?? "—"], ["Problem", "No Finance member at this facility"]];
+  const next = "Add a Finance member under Administration → Facilities → Staff. The invoice and payment notices will then reach that person; the notice was not thrown away.";
+  const text = [greeting, "", what, "", ...rows.map(([k, v]) => `${k}: ${v}`), "", next, "", `Facilities: ${href}`, "", FOOTER].join("\n");
+  return { subject, text, html: layout(`${number} — Finance notice not delivered`, [greeting, what, next], rows, { label: "Open Facilities", href }) };
+}
+
 export function buildNoticeEmail(input: NoticeEmailInput): EmailMessage {
   if (input.event === "work_order_completed") return buildCompletedEmail(input);
+  if (input.event === "finance_notice_undeliverable") return buildUndeliverableEmail(input);
   const meaning = noticeText(input.event);
   const number = input.workOrderNumber ?? "Work Order";
   const href = `${input.appOrigin}/work-orders/${input.workOrderId}${meaning.href}`;

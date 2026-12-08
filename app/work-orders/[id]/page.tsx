@@ -475,6 +475,9 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   const readyIds = new Set(people.map((p) => p.id));
   const facilityTeam = copiedEditable && order.facility_id
     ? (await loadFacilityTeams({ userId: identity.userId, role: identity.role })).teams.find((team) => team.id === order.facility_id) ?? null : null;
+  // F2-68 (owner, 8 Dec 2026): a facility with no Finance member cannot deliver invoice or payment notices.
+  const facilityFinance = facilityTeam ? [...facilityTeam.tiers, ...facilityTeam.side].find((tier) => tier.role === "finance")?.people ?? [] : null;
+  const financeCoverageMissing = facilityFinance !== null && facilityFinance.length === 0;
   const copyGroups: CopyGroup[] | null = facilityTeam
     ? [...facilityTeam.tiers, ...facilityTeam.side].filter((tier) => tier.role !== "finance").map((tier) => ({
         title: tier.title, people: tier.people.map((p) => ({ id: p.id, name: p.name, role: tier.role, post: p.post ?? null, ready: readyIds.has(p.id) })) }))
@@ -857,6 +860,8 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       {!workDone && <FixedBefore matches={learningMatches} />}
 
       {financeSummaryEl}
+
+      {financeCoverageMissing && !order.in_house_work && ["completed", "reviewed"].includes(status) ? <p role="alert" className="rounded-xl border-2 border-red-500 bg-red-50 p-4 text-sm font-semibold text-red-900">No Finance member at this facility. The contractor invoice and payment notices cannot reach anyone. Ask the Super-Administrator to add Finance staff under Administration → Facilities → Staff.</p> : null}
 
       <section className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 id="workflow-timeline" className="mb-4 font-semibold">Workflow timeline</h2>

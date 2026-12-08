@@ -18,7 +18,7 @@ describe("canonical non-Production Release-1 migration manifest", () => {
       ...migrations.map((name) => `supabase/migrations/${name}`),
     ]);
     expect(manifest.at(-1)).toBe(
-      "supabase/migrations/20261214120000_copied_parties_facility_and_automatic.sql",
+      "supabase/migrations/20261215120000_finance_notice_guard_alert.sql",
     );
   });
 

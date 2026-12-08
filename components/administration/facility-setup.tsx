@@ -192,12 +192,14 @@ export function FacilityStaff({ facilityId, staff }: { facilityId: string; staff
   const [chosen, setChosen] = useState(""); const [reason, setReason] = useState("");
   const [removing, setRemoving] = useState<string | null>(null); const [removeReason, setRemoveReason] = useState("");
   const members = staff.filter((row) => row.member); const others = staff.filter((row) => !row.member);
+  const financeMembers = members.filter((row) => row.role === "finance");
   function change(profileId: string, active: boolean, why: string) {
     void run(() => send(`/api/administration/facilities/${facilityId}/staff`, "POST", { profile_id: profileId, active, reason: why })
       .then((r) => r.ok ? { ok: true, message: r.data?.code === "NO_CHANGE" ? "No change was needed." : active ? "Staff member added to this facility." : "Staff member removed from this facility." } : r),
       () => { setChosen(""); setReason(""); setRemoving(null); });
   }
   return <div className="space-y-3">
+    {financeMembers.length === 0 ? <p role="alert" className="rounded-lg border-2 border-red-500 bg-red-50 p-3 text-sm font-semibold text-red-900">No Finance member at this facility. Contractor invoices and payment notices cannot reach anyone. Add a user whose role is Finance below; if there is none, create the account in Users first.</p> : null}
     {members.length === 0 ? <p className="text-sm text-slate-600">No staff assigned yet.</p> : <ul className="divide-y rounded-lg border">
       {members.map((row) => <li key={row.profile_id} className="flex flex-wrap items-center gap-3 p-3">
         <span className="min-w-0 flex-1"><span className="block font-semibold">{row.display_name} · {roleLabel(row.role)}</span>
@@ -222,6 +224,6 @@ export function FacilityStaff({ facilityId, staff }: { facilityId: string; staff
       <button disabled={busy || !chosen} className={button}>Add</button>
     </form>
     <Result outcome={outcome} />
-    <p className="text-sm text-slate-600">Only Technicians, Approvers, Supervisors and Facility Managers belong to a facility. New user accounts are created in <a href="/administration/users" className="font-semibold text-blue-700 underline">Users</a>.</p>
+    <p className="text-sm text-slate-600">Technicians, Approvers, Supervisors, Facility Managers, Finance and Facility Administrators belong to a facility. A facility with no Finance member cannot receive invoice or payment notices. New user accounts are created in <a href="/administration/users" className="font-semibold text-blue-700 underline">Users</a>.</p>
   </div>;
 }

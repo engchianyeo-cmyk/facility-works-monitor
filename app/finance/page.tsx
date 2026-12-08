@@ -1,7 +1,9 @@
 import FacilityButtons from "@/components/facility-buttons";
 import { facilityScope } from "@/lib/facility-scope-server";
+import { financeNoticeHref, financeNoticeLine, invoicesNeedingAttention, trackedWorkOrders } from "@/lib/finance-manager";
 import { NO_PAYMENT_REASON, noPaymentStatus } from "@/lib/finance-no-payment";
 import { loadNoPaymentRows } from "@/lib/finance-no-payment-server";
+import { REGISTER_STATUS, type RegisterRow } from "@/lib/finance-register";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentIdentity } from "@/lib/auth";
@@ -36,10 +38,13 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const supabase = await createClient();
   // D-82 (22 Nov 2026): the shared facility buttons (Finance sees the facilities it is staff of).
   const scope = await facilityScope(supabase, identity, facility ?? null);
-  const [{ data, error }, inHouseResult, noPaymentResult] = await Promise.all([
+  const [{ data, error }, inHouseResult, noPaymentResult, registerResult, noticeResult] = await Promise.all([
     supabase.rpc("work_order_finance_tracker"),
     supabase.rpc("work_order_in_house_cost_register"),
     loadNoPaymentRows(supabase),
+    supabase.rpc("finance_completed_work_register", { p_work_order_id: null }),
+    supabase.from("notification_outbox").select("id,work_order_id,event_type,created_at,read_at,payload")
+      .eq("recipient_profile_id", identity.userId).order("created_at", { ascending: false }).limit(30),
   ]);
   const chosenName = scope.current === "all" ? null : scope.facilities.find((site) => site.id === scope.current)?.name ?? null;
   const inHouse = (inHouseResult.error ? [] : (inHouseResult.data ?? []) as InHouseRow[]).filter((row) => !chosenName || row.facility_name === chosenName);
@@ -51,6 +56,23 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const rows = scope.current === "all" ? allRows : allRows.filter((row) => facilityOfPayable.get(row.work_order_id) === scope.current);
   const shown = status && STATUS[status] ? rows.filter((row) => row.payment_status === status) : rows;
   const counts = Object.fromEntries(Object.keys(STATUS).map((key) => [key, rows.filter((row) => row.payment_status === key).length]));
+  // F2-68 (owner, 8 Dec 2026): one dashboard for the Finance Manager — invoices, notices and the Work Orders being tracked.
+  const actionRows = invoicesNeedingAttention(rows);
+  const registerRows = (registerResult.error ? [] : (registerResult.data ?? []) as RegisterRow[])
+    .filter((row) => !chosenName || row.facility_name === chosenName);
+  const trackingRows = trackedWorkOrders(registerRows);
+  const allNotices = (noticeResult.error ? [] : (noticeResult.data ?? []) as Array<{ id: string; work_order_id: string | null; event_type: string; created_at: string; read_at: string | null; payload: Record<string, unknown> | null }>);
+  const noticeOrderIds = Array.from(new Set(allNotices.map((notice) => notice.work_order_id).filter(Boolean))) as string[];
+  const { data: noticeOrders } = noticeOrderIds.length
+    ? await supabase.from("work_orders").select("id,work_order_number,facility_id").in("id", noticeOrderIds)
+    : { data: [] };
+  const noticeOrderOf = new Map(((noticeOrders ?? []) as Array<{ id: string; work_order_number: string | null; facility_id: string | null }>).map((order) => [order.id, order]));
+  const facilityNotices = allNotices.filter((notice) => {
+    if (scope.current === "all") return true;
+    const facility = noticeOrderOf.get(notice.work_order_id ?? "")?.facility_id ?? null;
+    return !facility || facility === scope.current;
+  });
+  const noticeRows = facilityNotices.slice(0, 6).map((notice) => ({ ...notice, work_order_number: noticeOrderOf.get(notice.work_order_id ?? "")?.work_order_number ?? null }));
   return <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-8">
     <div>
       <h1 className="text-3xl font-black">Contractor payments</h1>
@@ -58,6 +80,52 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       <p className="mt-3"><Link href="/finance/register" className="inline-block rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">Completed work register — in-house, contractor and no payment evidence, CSV →</Link></p>
     </div>
     <FacilityButtons facilities={scope.facilities} current={scope.current} />
+    <section aria-labelledby="finance-manager-heading" className="space-y-4 rounded-2xl border-2 border-slate-900 bg-white p-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="finance-manager-heading" className="text-2xl font-black">Finance Manager — what needs your attention</h2>
+          <p className="mt-1 text-slate-600">Invoices to check, the notices sent to you, and the Work Orders you are tracking{chosenName ? ` at ${chosenName}` : ""}. The full tables are below.</p>
+        </div>
+        <Link href="/finance/register" className="rounded-lg border-2 border-emerald-700 px-4 py-2 text-sm font-bold text-emerald-800">Open the completed work register →</Link>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <section aria-labelledby="finance-attention-heading" className="rounded-xl border border-red-200 bg-red-50 p-4">
+          <h3 id="finance-attention-heading" className="font-black text-red-900">1. Invoices needing attention ({actionRows.length})</h3>
+          {actionRows.length === 0 ? <p className="mt-2 text-sm text-slate-600">No invoice is waiting for you.</p> : <ul className="mt-3 divide-y divide-red-200">
+            {actionRows.slice(0, 6).map((row) => <li key={row.work_order_id} className="py-2">
+              <Link href={`/work-orders/${row.work_order_id}#payment-heading`} className="font-bold text-blue-700 underline">{row.work_order_number}</Link>
+              <p className="text-sm text-slate-700">{row.title}</p>
+              <p className="text-sm text-slate-600">{row.vendor_name ?? "Contractor"} · {money(row.invoice_amount ?? row.approved_amount)}</p>
+              <p className="mt-1 text-xs font-bold text-red-800">{STATUS[row.payment_status]?.label ?? row.payment_status}{row.payment_due_at ? ` · due ${day(row.payment_due_at)}` : ""}</p>
+            </li>)}
+          </ul>}
+          {actionRows.length > 6 && <p className="mt-2 text-sm"><Link href="/finance?status=invoice_uploaded" className="font-bold underline">See all {actionRows.length} in the payment tracker →</Link></p>}
+        </section>
+        <section aria-labelledby="finance-notices-heading" className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+          <h3 id="finance-notices-heading" className="font-black text-blue-950">2. Notices you should have received ({facilityNotices.length})</h3>
+          {facilityNotices.length === 0 ? <p className="mt-2 text-sm text-slate-600">No Finance notices yet.</p> : <ul className="mt-3 divide-y divide-blue-200">
+            {noticeRows.map((notice) => <li key={notice.id} className="py-2">
+              <p className="text-sm font-semibold text-slate-900">{financeNoticeLine(notice.event_type)}</p>
+              <p className="text-xs text-slate-600">{notice.work_order_number ? `${notice.work_order_number} · ` : ""}{day(notice.created_at)}{notice.read_at ? " · read" : " · unread"}</p>
+              {financeNoticeHref(notice) ? <Link href={financeNoticeHref(notice)} className="text-xs font-bold text-blue-700 underline">Open →</Link> : null}
+            </li>)}
+          </ul>}
+          <p className="mt-2 text-sm"><Link href="/notices" className="font-bold text-blue-700 underline">All my notices →</Link></p>
+        </section>
+        <section aria-labelledby="finance-tracking-heading" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+          <h3 id="finance-tracking-heading" className="font-black text-emerald-950">3. Work Orders you are tracking ({trackingRows.length})</h3>
+          {trackingRows.length === 0 ? <p className="mt-2 text-sm text-slate-600">No completed contractor Work Orders for this facility yet.</p> : <ul className="mt-3 divide-y divide-emerald-200">
+            {trackingRows.slice(0, 6).map((row) => <li key={row.work_order_id} className="py-2">
+              <Link href={`/work-orders/${row.work_order_id}`} className="font-bold text-blue-700 underline">{row.work_order_number ?? "Work Order"}</Link>
+              <p className="text-sm text-slate-700">{row.title}</p>
+              <p className="text-xs text-slate-600">{row.contractor_name ?? (row.in_house_work ? "In-house" : "—")} · {money(row.final_amount ?? row.approved_amount)}</p>
+              <p className="mt-1"><span className={`rounded-full px-2 py-0.5 text-xs font-bold ${REGISTER_STATUS[row.register_status]?.tone ?? "bg-slate-100"}`}>{REGISTER_STATUS[row.register_status]?.label ?? row.register_status}</span></p>
+            </li>)}
+          </ul>}
+          {trackingRows.length > 6 && <p className="mt-2 text-sm"><Link href="/finance/register" className="font-bold underline">See all {trackingRows.length} in the register →</Link></p>}
+        </section>
+      </div>
+    </section>
     {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-4 text-red-800">The payment tracker could not be loaded.</p>}
     <nav aria-label="Filter by payment status" className="flex flex-wrap gap-2">
       <Link href="/finance" className={`rounded-full px-4 py-2 text-sm font-bold ${!status ? "bg-slate-900 text-white" : "bg-white border"}`}>All ({rows.length})</Link>

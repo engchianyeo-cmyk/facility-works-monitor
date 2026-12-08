@@ -248,6 +248,7 @@ async function main() {
   sql("tests/sql/lead_name_follows.test.sql");
   sql("tests/sql/duplicate_without_notes.test.sql");
   sql("tests/sql/copied_parties_facility.test.sql");
+  sql("tests/sql/finance_notice_guard_alert.test.sql");
   const env = {
     ...process.env,
     ...identities,

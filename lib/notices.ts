@@ -27,6 +27,8 @@ const TEXT: Record<string, { text: string; href: string }> = {
   work_order_checking_technician_for_you: { text: "your Checking Technician for this job has been named (your partner on the Duty roster) — see the Checking Technician box", href: "#technician-endorsement" },
   // M48 (owner, 1 Dec 2026): the right Technician can always do the work.
   work_order_taken_over: { text: "taken over by a Technician of the facility, who now does the work as Lead Technician", href: "#primary-assignment" },
+  // F2-68 (owner, 8 Dec 2026): a Finance notice was not thrown away — the Super-Administrator is told and asked to act.
+  finance_notice_undeliverable: { text: "a Finance notice could not be delivered because this facility has no Finance member — add Finance staff", href: "" },
 };
 
 /** Owner, 4 Dec 2026: "specifically inform who is the Lead Technician and who is the Checking Technician". */

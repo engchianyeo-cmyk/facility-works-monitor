@@ -233,6 +233,8 @@ back. Guards: `tests/facility2-uat-regressions.test.ts` (app and Ollie), `tests/
 
 | F2-67 | Finance could not see Work Orders closed with an approved "No payment required" decision; the payment page listed only contractor payments with an assessment and in-house work, so Finance had no evidence that no payment was due | The Finance page and register only read `work_order_finance_tracker` (payable assessments) and the in-house register; the approved `work_order_financial_dispositions` row was only shown on the Work Order itself | The Finance page now has a "No payment required — approved evidence" section showing the Work Order, facility, contractor/in-house, reason, proposer, independent approver, approval note and date. The completed work register and CSV include the same evidence; a closed no-payment row without an approved disposition is labelled "Closed — no payment evidence" and outlined for Finance | Regression F2-67; `tests/finance-no-payment.test.ts` | App, to release |
 
+| F2-68 | Finance never saw FW-2026-0007 and the 7 Dec "approved as Completed" (11:30 pm) and "invoice uploaded" (11:33 pm) notices; the notices were discarded when they were created because EC Yeo was not Finance staff of Facility 2. The owner: "This is a NO NO." Finance also had no single view of the invoices, notices and Work Orders that need him | No active `facility_memberships` row for EC Yeo at Facility 2 (the 30 Nov decision was prepared but never applied); `guard_finance_facility_recipient` silently returned NULL for a Finance recipient who was not a member of the Work Order's facility; the Finance page listed payments but had no Finance Manager summary | A new migration replaces the guard: the original row is still not delivered to a non-member, but every active Super-Administrator gets a `finance_notice_undeliverable` alert (in-app and email) naming the Work Order, facility, original event and person; `on conflict do nothing` keeps it safe. The Finance page has a "Finance Manager — what needs your attention" dashboard with invoices needing attention, notices sent to the Finance person, and Work Orders being tracked. The Staff panel and a completed contractor Work Order warn in red when the facility has no Finance member; the staff footnote now includes Finance and Facility Administrators. A Preview-only catch-up script puts back the two FW-2026-0007 notices at their real times and adds EC Yeo as a copied party, after the Facility 2 membership is applied | Regression F2-68; `tests/finance-manager.test.ts`; `tests/sql/finance_notice_guard_alert.test.sql` | App + migration, to release; membership and catch-up SQL need the owner's run |
+
 ## Why it happened again, and the rule from now on
 
 1. **Facility 2 used paths Facility One never did** (planned jobs made by FMWorks, uploaded drawings without room pins,
@@ -247,6 +249,9 @@ back. Guards: `tests/facility2-uat-regressions.test.ts` (app and Ollie), `tests/
 6. **Money evidence stopped at the Work Order.** Rule: every no-payment decision must appear in Finance's own register
    with the reason, proposer, independent approver and approval note; a closed no-payment row without that evidence is a
    red flag (F2-67).
+7. **A notice was thrown away because the person was not staff of the facility.** Rule: a notice is never silently
+   discarded. If Finance or a Facility Administrator cannot receive it, the Super-Administrator is told, with the Work
+   Order, facility and person, and the facility's Staff panel warns that there is no Finance member (F2-68).
 
 ## Go-live gate (all must be ticked before the app goes live)
 
