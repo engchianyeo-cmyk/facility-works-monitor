@@ -10,8 +10,9 @@ const when = (at: string) => new Date(at).toLocaleString("en-SG", { day: "numeri
 
 /**
  * M43 (owner, 30 Nov 2026): shift handover. The Lead Technician hands the job to the next duty Technician with a note;
- * the receiver accepts and becomes its Technician. Jobs not handed over move to the incoming duty Technician at the
- * shift change. Every handover is listed here with its time.
+ * the receiver accepts and becomes its Technician. A job that has not started moves to the incoming duty Technician at
+ * the shift change (F2-69); a job that has started stays with its Lead until he finishes it or hands it over.
+ * Every handover is listed here with its time.
  */
 export default function HandoverPanel({ workOrderId, canHandOver, offered, technicians, history }: {
   workOrderId: string; canHandOver: boolean; offered: { id: string; from: string; note: string | null } | null; technicians: Person[]; history: Handover[];
@@ -55,7 +56,7 @@ export default function HandoverPanel({ workOrderId, canHandOver, offered, techn
             <button type="button" disabled={busy || note.trim().length < 3} onClick={() => void post({ to: to || null, note })} className="min-h-11 rounded-lg bg-indigo-700 px-4 text-sm font-black text-white disabled:opacity-50">{busy ? "Handing over…" : "Hand over"}</button>
             <button type="button" onClick={() => setOpen(false)} className="min-h-11 rounded-lg px-4 text-sm font-bold text-slate-700">Cancel</button>
           </div>
-          <p className="text-xs text-slate-600">The job stays yours until the receiver accepts. If it is not handed over, it goes to the incoming duty Technician at the shift change.</p>
+          <p className="text-xs text-slate-600">The job stays yours until the receiver accepts. If it has not started, it goes to the incoming duty Technician at the shift change; once it has started it stays with you until you finish it or hand it over.</p>
         </div>
       )}
       {error && <p role="alert" className="mt-2 text-sm font-semibold text-red-800">{error}</p>}

@@ -13,7 +13,7 @@ export type NoticeItem = {
 const sgt = (value: string) => new Intl.DateTimeFormat("en-SG", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Singapore" }).format(new Date(value));
 
 async function markRead(ids: string[] | null) {
-  await fetch("/api/notices/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) }).catch(() => undefined);
+  await fetch("/api/notices/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }), keepalive: true }).catch(() => undefined);
 }
 
 /** D-38 (7 Nov 2026): the signed-in person's notices. Opening one marks it read and goes to the right section. */
@@ -26,10 +26,6 @@ export default function NoticesList({ items }: { items: NoticeItem[] }) {
   const earlier = items.filter((item) => !item.current);
   const earlierUnread = earlier.filter((item) => !item.read).length;
 
-  async function open(item: NoticeItem) {
-    if (!item.read) await markRead(item.ids);
-    if (item.href) router.push(item.href); else router.refresh();
-  }
   async function markAll() {
     setBusy(true);
     await markRead(null);
@@ -46,7 +42,7 @@ export default function NoticesList({ items }: { items: NoticeItem[] }) {
           {waiting.map((item) => (
             <article key={`w-${item.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-red-500 bg-red-50 p-4">
               <div><p className="font-black">{item.workOrderLabel}</p><p className="text-sm text-red-900">Latest: {item.text} · {sgt(item.createdAt)}</p></div>
-              <button type="button" onClick={() => void open(item)} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700">Open and act →</button>
+              <a href={item.href || (item.workOrderId ? `/work-orders/${item.workOrderId}` : "#notices")} onClick={() => void markRead(item.ids)} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700">Open and act →</a>
             </article>
           ))}
         </section>
@@ -57,20 +53,20 @@ export default function NoticesList({ items }: { items: NoticeItem[] }) {
           {unread > 0 && <button type="button" disabled={busy} onClick={() => void markAll()} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold disabled:opacity-50">Mark all as read</button>}
         </div>
         <p className="text-sm text-slate-600">The latest notice for each Work Order that is still open, and anything from the last two days. Older notices are in Earlier notices below.</p>
-        {currentItems.length === 0 ? <p className="rounded-xl border border-dashed p-4 text-slate-600">Nothing current. Older notices are below.</p> : <NoticeRows items={currentItems} onOpen={open} />}
+        {currentItems.length === 0 ? <p className="rounded-xl border border-dashed p-4 text-slate-600">Nothing current. Older notices are below.</p> : <NoticeRows items={currentItems} />}
       </section>
       {earlier.length > 0 && (
         <details className="rounded-xl border border-slate-300 bg-slate-50 p-3">
           <summary className="cursor-pointer text-lg font-black">Earlier notices ({earlier.length}{earlierUnread ? `, ${earlierUnread} not opened` : ""})</summary>
           <p className="mt-1 text-sm text-slate-600">Superseded by a later notice, or about Work Orders already closed or cancelled. Kept for reference.</p>
-          <div className="mt-3"><NoticeRows items={earlier} onOpen={open} quiet /></div>
+          <div className="mt-3"><NoticeRows items={earlier} quiet /></div>
         </details>
       )}
     </div>
   );
 }
 
-function NoticeRows({ items, onOpen, quiet = false }: { items: NoticeItem[]; onOpen: (item: NoticeItem) => Promise<void>; quiet?: boolean }) {
+function NoticeRows({ items, quiet = false }: { items: NoticeItem[]; quiet?: boolean }) {
   return (
     <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
       {items.map((item) => (
@@ -82,7 +78,7 @@ function NoticeRows({ items, onOpen, quiet = false }: { items: NoticeItem[]; onO
             </p>
             <p className="text-xs text-slate-500">{sgt(item.createdAt)}{item.statusLabel ? <> · <b>now: {item.statusLabel}</b></> : null} · email: {item.emailStatus}</p>
           </div>
-          {item.href && <button type="button" onClick={() => void onOpen(item)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-bold text-blue-800">Open →</button>}
+          {item.href && <a href={item.href} onClick={() => void markRead(item.ids)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-bold text-blue-800">Open →</a>}
         </li>
       ))}
     </ul>

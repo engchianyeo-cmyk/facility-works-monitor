@@ -97,17 +97,28 @@ select pg_temp.assert_true((public.accept_work_order_handover(current_setting('m
 select pg_temp.assert_true((select assigned_technician_id=pg_temp.u(24) from public.work_orders where id=current_setting('m43.w')::uuid)
   and exists(select 1 from public.work_order_handovers where id=current_setting('m43.h')::uuid and status='accepted' and accepted_at is not null),'the job and the log follow the handover');
 
--- Automatic handover at the shift change: the job is with someone not on duty now.
+-- F2-69 (owner, 8 Dec 2026): a job that has started stays with its Lead Technician at the shift change.
 select technician_ids as duty from public.roster_shift(pg_temp.u(101), (select shift_date from public.roster_shift_of(pg_temp.u(101), now())), (select kind from public.roster_shift_of(pg_temp.u(101), now()))) \gset
 select t as offduty from unnest(array(select pg_temp.u(g) from generate_series(21,28) g)) t where not (t = any(:'duty'::uuid[])) limit 1 \gset
 set local session_replication_role = replica;
-update public.work_orders set assigned_technician_id=:'offduty'::uuid, assigned_at=now()-interval '2 days' where id=current_setting('m43.w')::uuid;
+update public.work_orders set status='in_progress', assigned_technician_id=:'offduty'::uuid, started_at=now()-interval '1 day', assigned_at=now()-interval '2 days' where id=current_setting('m43.w')::uuid;
 update public.work_order_handovers set handed_at=now()-interval '2 days' where work_order_id=current_setting('m43.w')::uuid;
 set local session_replication_role = origin;
 select pg_temp.act(pg_temp.u(11));
 select public.roster_auto_handover(pg_temp.u(101)) as auto1 \gset
-select pg_temp.assert_true(((:'auto1')::jsonb->>'handed_over')::int=1 and (select assigned_technician_id = any(:'duty'::uuid[]) from public.work_orders where id=current_setting('m43.w')::uuid),'the job goes to the duty Technician: '||:'auto1');
-select pg_temp.assert_true(exists(select 1 from public.work_order_handovers where work_order_id=current_setting('m43.w')::uuid and kind='automatic' and status='accepted'),'logged as automatic');
+select pg_temp.assert_true(((:'auto1')::jsonb->>'handed_over')::int=0 and (select assigned_technician_id=:'offduty'::uuid from public.work_orders where id=current_setting('m43.w')::uuid),'a started job stays with its Technician: '||:'auto1');
+
+-- A job not yet started still follows the incoming duty Technician.
+select pg_temp.act(pg_temp.u(21));
+select public.create_work_order(jsonb_build_object('title','M43 job not started','location','Pump room','facility_id',pg_temp.u(101),'priority','high')) as wo3 \gset
+select set_config('m43.w3', (:'wo3')::jsonb->'work_order'->>'id', true);
+set local session_replication_role = replica;
+update public.work_orders set status='assigned', assigned_technician_id=:'offduty'::uuid, started_at=null, assigned_at=now()-interval '2 days' where id=current_setting('m43.w3')::uuid;
+set local session_replication_role = origin;
+select pg_temp.act(pg_temp.u(11));
+select public.roster_auto_handover(pg_temp.u(101)) as auto2 \gset
+select pg_temp.assert_true(((:'auto2')::jsonb->>'handed_over')::int=1 and (select assigned_technician_id = any(:'duty'::uuid[]) from public.work_orders where id=current_setting('m43.w3')::uuid),'a job not yet started goes to the duty Technician: '||:'auto2');
+select pg_temp.assert_true(exists(select 1 from public.work_order_handovers where work_order_id=current_setting('m43.w3')::uuid and kind='automatic' and status='accepted' and note like 'Not started yet.%'),'logged as automatic and not started');
 select pg_temp.assert_true(((public.roster_auto_handover(pg_temp.u(101)))->>'handed_over')::int=0,'once per shift');
 select pg_temp.act(pg_temp.u(30));
 select pg_temp.assert_true(((public.roster_auto_handover(pg_temp.u(101)))->>'ok')::boolean is false,'another facility''s staff cannot run it');

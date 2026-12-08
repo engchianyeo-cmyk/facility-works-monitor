@@ -20,6 +20,9 @@ export type ResponsibilityContext = {
   preparer?: { id: string | null; name: string | null };
   /** UAT 9 Nov 2026: false when no contractor payment exists (no contractor quotation was approved). Absent = true. */
   contractorPayable?: boolean;
+  /** F2-73 (8 Dec 2026): the after-the-fact quotation is still a Draft, or submitted and waiting for approval. */
+  quotationDraft?: boolean;
+  quotationAwaitingApproval?: boolean;
   /** The "No payment required" decision on a Work Order without a contractor payment. */
   noPayment?: { status: string | null; proposedBy: string | null };
   viewer: { id: string; role: string };
@@ -90,7 +93,12 @@ export function responsibilityFor(key: TimelineStepKey, ctx: ResponsibilityConte
     case "finished": return tech1("record when the work started and ended", "#actual-work-times", "Actual work times");
     case "completed": return tech1("submit Physical Completion", "#execution-title", "Technician execution");
     case "endorse-review": return tech2("review", "check the work and final cost, then endorse");
-    case "reviewed": return approver("review the work and approve it as Completed");
+    case "reviewed":
+      // F2-73 (owner, 8 Dec 2026): an emergency job's quotation follows the work. Until the Lead Technician submits
+      // it, the Approver cannot approve as Completed, so the timeline names the Lead Technician, not the Approver.
+      if (ctx.quotationDraft) return tech1("submit the after-the-fact quotation for approval (Submit for Approval in the Proposal / Quotation box)", "#proposal-heading", "Proposal / Quotation");
+      if (ctx.quotationAwaitingApproval) return approver("approve the quotation (Independent Approval), then approve the work as Completed");
+      return approver("review the work and approve it as Completed");
     case "invoiced":
       if (!ctx.inHouse && ctx.contractorPayable === false) return noPaymentStep();
       return tech1("upload the contractor invoice", "#payment-heading", "Contractor Invoice and Payment");
@@ -107,7 +115,21 @@ export function responsibilityFor(key: TimelineStepKey, ctx: ResponsibilityConte
 export function nextStepKey(steps: Array<{ key: string; at: string | null }>, status: string): string | null {
   if (["closed", "cancelled"].includes(status)) return null;
   const live = steps.filter((step) => step.key !== "cancelled");
-  return live.find((step, index) => !step.at && !stepPassedOver(live, index, status))?.key ?? null;
+  return live.find((step, index) => !step.at && !stepPassedOver(live, index, status) && !stepCoveredByReview(live, index, status))?.key ?? null;
+}
+
+/**
+ * F2-72 (owner, 8 Dec 2026): emergency work is done before its quotation is approved, so on a job that is already
+ * physically completed the empty "Approve" step is not a separate action for the Approver. The quotation is
+ * approved at the review, after the Checking Technician endorses. The timeline must point at the Checking
+ * Technician first, not tell the Approver to approve a step she cannot do yet.
+ */
+export function stepCoveredByReview(steps: Array<{ key: string; at: string | null }>, index: number, status: string): boolean {
+  const step = steps[index];
+  if (!step || step.at || step.key !== "approved") return false;
+  if (!["completed", "reviewed", "closed"].includes(status)) return false;
+  const completedIndex = steps.findIndex((item) => item.key === "completed");
+  return completedIndex >= 0 && index < completedIndex;
 }
 
 /**
@@ -119,4 +141,16 @@ export function stepPassedOver(steps: Array<{ key: string; at: string | null }>,
   if (steps[index]?.at || !["reviewed", "closed"].includes(status)) return false;
   const reviewedIndex = steps.findIndex((step) => step.key === "reviewed");
   return reviewedIndex >= 0 && index < reviewedIndex;
+}
+
+/**
+ * F2-76 (owner, 8 Dec 2026): the Checking Technician endorsed at 7:28 pm, then the Lead Technician submitted the
+ * after-the-fact quotation; the database says a fresh endorsement is due because it must cover the current final
+ * cost. The old endorsement row must not make the timeline say "Done", or the Checking Technician is told to wait
+ * for the Approver while the whole job waits for him. When the database says the endorsement is due, the step is
+ * pending again and he is the next person named.
+ */
+export function withReviewEndorsementDue<T extends { key: string; at: string | null }>(steps: T[], reviewEndorsementDue: boolean): T[] {
+  if (!reviewEndorsementDue) return steps;
+  return steps.map((step) => (step.key === "endorse-review" ? { ...step, at: null } : step));
 }

@@ -247,7 +247,7 @@ export default function HelpPanel({ role, aiEnabled = false, name = "Ollie", pic
 
   const guide = useMemo(() => guideForPath(pathname), [pathname]);
   const steps = guide ? stepsFor(guide, role) : [];
-  const stage = workOrder ? stageAdvice(workOrder.status, role, workOrder.inHouse, { part: workOrder.part, lead: workOrder.lead, checker: workOrder.checker, viewerIsNext: workOrder.viewerIsNext }) : null;
+  const stage = workOrder ? stageAdvice(workOrder.status, role, workOrder.inHouse, { part: workOrder.part, lead: workOrder.lead, checker: workOrder.checker, viewerIsNext: workOrder.viewerIsNext, endorsementSuperseded: workOrder.endorsementSuperseded, blocker: workOrder.blocker, quotationDraft: workOrder.quotationDraft }) : null;
   const teamList = useMemo(() => teamFaqs(team), [team]);
   const results = useMemo(() => searchHelp(query, role, 5, teamList), [query, role, teamList]);
   const nearest = useMemo(() => (results.length ? [] : didYouMean(query, role, teamList)), [results, query, role, teamList]);

@@ -52,7 +52,7 @@ set local session_replication_role = replica;
 update public.work_orders set status='in_progress', assigned_technician_id=pg_temp.u(6), started_at=now()-interval '1 hour' where id=current_setting('m52.w')::uuid;
 set local session_replication_role = origin;
 select pg_temp.act(pg_temp.u(4));
-select pg_temp.assert_true(public.accept_work_responsibility(current_setting('m52.w')::uuid)->>'code'='ASSIGNMENT_CONFLICT','a started job is not taken over (it follows the shift change instead)');
+select pg_temp.assert_true(public.accept_work_responsibility(current_setting('m52.w')::uuid)->>'code'='ASSIGNMENT_CONFLICT','a started job is not taken over (only a job not yet started moves at the shift change)');
 
 -- 3. At the shift change a job not yet started moves to the incoming duty Technician.
 reset role;

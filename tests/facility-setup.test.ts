@@ -150,7 +150,8 @@ describe("D-20 second Technician endorses the final cost", () => {
   it("shows what is being endorsed and waits for the final cost and revised quotation", () => {
     const panel = read("components/work-orders/technician-endorsement.tsx");
     expect(panel).toContain("You are endorsing this final cost");
-    expect(panel).toContain("no longer counts. Check the changes and endorse again.");
+    // F2-76 (owner, 8 Dec 2026): say the endorsement was not accepted, not merely that it no longer counts.
+    expect(panel).toContain("so it no longer counts and your endorsement was not accepted for the current figures. Check the changes and endorse again.");
     expect(panel).toContain("{required && canEndorse && !blocked && <form");
     expect(read("app/work-orders/[id]/page.tsx")).toContain('supabase.rpc("work_order_endorsement_status"');
     const migration = read("supabase/migrations/20261027140000_final_quotation_variation.sql");

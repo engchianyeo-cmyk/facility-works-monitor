@@ -95,11 +95,17 @@ Status names as the app shows them:
    confirm the actual costing **personally** (Cost Summary › Confirm / Reconfirm Actual Costing); a confirmation by
    someone else does not count.
 5. **Physical completion** — Lead Technician marks it physically complete; **Checking Technician endorses** it. If the final
-   cost is above the approved amount, the Approver must **authorise the difference with a reason** first.
+   cost is above the approved amount, the Approver must **authorise the difference with a reason** first. An endorsement
+   counts only for the figures it was given on: if the quotation or final cost changes afterwards, the endorsement stops
+   counting and the Checking Technician is told "Your earlier endorsement no longer counts" and asked to endorse again.
 6. **Approved as Completed** — the Approver reviews it; or **rejects and reopens** it with a reason. The **Review**
    button only appears when (a) the person is an approver who did not raise the Work Order and is not its Lead Technician,
    and (b) the **Verification readiness** box on the Work Order says "Ready for verification". If it says
-   "Verification blocked", it lists what is still missing (for example Checking Technician's endorsement or the final cost).
+   "Verification blocked", it lists what is still missing (for example Checking Technician's endorsement or the final cost),
+   names the person who has to act, and (for an Approver, Supervisor, Facility Manager or Administrator) has a button
+   **"Tell {name} to do his part now"** that sends him a notice straight away; each person can send it at most once every
+   30 minutes, and the action is written on the Work Order. A Checking Technician whose endorsement stopped counting
+   also gets a notice at the moment the figures change.
 7. **Invoice and payment** (contractor jobs) — Lead Technician uploads the contractor invoice. Finance clicks
    **Open the invoice**, ticks **"I have checked the invoice against the approved amount"**, enters the date
    received and clicks **Confirm Invoice Received**. Payment is due after the payment terms (HLH example: 30 days).

@@ -13,6 +13,7 @@ import {
 import type { WorkOrderAction, WorkOrderStatus } from "@/lib/work-orders/types";
 import type { CompletionSnapshot } from "@/lib/work-orders/rework";
 import type { CompletionReadiness } from "@/lib/work-orders/operational-stage";
+import TellBlocker from "@/components/work-orders/tell-blocker";
 
 type Interaction = "approve" | "return" | "record_work" | "exception_complete" | "review" | "return_for_rework" | "cancel" | null;
 type SubmissionState = "online" | "submitting" | "failed" | "unavailable";
@@ -49,6 +50,8 @@ type Props = {
   approvalReadiness?: { ready: boolean; missing_requirements: string[]; required_authority: string; proposed_cost: number } | null;
   /** Owner, 6 Dec 2026 (F2-49): who the Checking Technician is, whether he has signed in, and whether this viewer can change him. */
   checkerInfo?: { name: string | null; notSignedIn: boolean; canChange: boolean } | null;
+  /** F2-77 (owner, 8 Dec 2026): an approver can tell the person blocking the Work Order that it is his turn. */
+  canNudge?: boolean;
   verificationReadiness?: { verification_ready: boolean; missing_requirements: string[]; completion_event_found: boolean; legacy_completion_record: boolean; self_verification_reason_required: boolean } | null;
   recordedWork: string | null;
   recordedHours: number | null;
@@ -370,6 +373,8 @@ export default function WorkOrderActions(props: Props) {
                 {props.checkerInfo.canChange
                   ? <a href="#technician-2" data-testid="readiness-change-checker" className="mt-2 flex min-h-11 items-center justify-center rounded-lg bg-violet-700 px-4 font-black text-white">{props.checkerInfo.name ? "Change the Checking Technician ↓" : "Name the Checking Technician ↓"}</a>
                   : props.checkerInfo.notSignedIn && <p className="mt-1">Ask a Supervisor to name another Checking Technician.</p>}
+                {/* F2-77 (owner, 8 Dec 2026): "the app must inform each individual" — tell him directly, now. */}
+                {props.canNudge && <TellBlocker workOrderId={props.id} name={props.checkerInfo.name} />}
               </div>
             )}
           </section>

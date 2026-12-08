@@ -5,7 +5,7 @@
 export type NoticeEvent =
   | "work_order_submitted_for_approval" | "work_order_approved" | "work_order_technician_assigned" | "work_order_emergency_started"
   | "work_order_returned_to_draft" | "work_order_completed" | "work_order_endorsed" | "work_order_invoice_uploaded" | "work_order_closed"
-  | "work_order_second_technician_named" | "work_order_endorsement_due";
+  | "work_order_second_technician_named" | "work_order_endorsement_due" | "work_order_nudge";
 
 const TEXT: Record<string, { text: string; href: string }> = {
   work_order_submitted_for_approval: { text: "submitted for approval", href: "#execution-title" },
@@ -20,9 +20,11 @@ const TEXT: Record<string, { text: string; href: string }> = {
   // D-49 (10 Nov 2026): Checking Technician is named on the Work Order and told when the endorsement is due.
   work_order_second_technician_named: { text: "you are Checking Technician (independent checker) — work with Lead Technician; you will check and endorse the work", href: "#technician-endorsement" },
   work_order_endorsement_due: { text: "your endorsement as Checking Technician is due — check the work and endorse it", href: "#technician-endorsement" },
+  // F2-77 (owner, 8 Dec 2026): an Approver or Supervisor pressed "Tell him to do his part now".
+  work_order_nudge: { text: "a Supervisor or Approver is waiting for your part on this Work Order — open it and do what it asks now", href: "" },
   // M43 (owner, 30 Nov 2026): shift handover.
   work_order_handover_offered: { text: "handed over to you at the end of a shift — open it, read the note and press Accept the job", href: "" },
-  work_order_handed_over: { text: "handed over to the incoming duty Technician at the shift change", href: "" },
+  work_order_handed_over: { text: "handed over to the incoming duty Technician at the shift change (the job had not started)", href: "" },
   // M49 (owner, 2 Dec 2026): the Lead Technician is told who checks his work.
   work_order_checking_technician_for_you: { text: "your Checking Technician for this job has been named (your partner on the Duty roster) — see the Checking Technician box", href: "#technician-endorsement" },
   // M48 (owner, 1 Dec 2026): the right Technician can always do the work.

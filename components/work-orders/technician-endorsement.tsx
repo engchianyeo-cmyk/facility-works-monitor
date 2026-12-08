@@ -65,6 +65,9 @@ export default function TechnicianEndorsement({ workOrderId, required, canEndors
   }
 
   const actionNeeded = Boolean(required && canEndorse && !blocked);
+  // F2-76 (owner, 8 Dec 2026): when the final cost changed after an endorsement, say so on that endorsement too,
+  // so the Checking Technician never assumes his endorsement was accepted.
+  const lastReviewEndorsementId = [...endorsements].filter((item) => item.stage === "review").at(-1)?.id ?? null;
   return <section id="technician-endorsement" className={`rounded-xl p-5 ${actionNeeded ? "border-4 border-red-600 bg-amber-50 shadow-lg" : "border border-amber-200 bg-amber-50"}`} aria-labelledby="technician-endorsement-title">
     {actionNeeded && <p className="mb-3 inline-block rounded bg-red-600 px-3 py-1 text-sm font-black uppercase tracking-wide text-white">Action needed — your endorsement</p>}
     <h2 id="technician-endorsement-title" className="font-semibold text-amber-950">Checking Technician endorsement</h2>
@@ -74,7 +77,7 @@ export default function TechnicianEndorsement({ workOrderId, required, canEndors
       : <>Checking Technician: <strong>not named yet</strong>. The Facility Manager, a Supervisor or the Approver names one under Who does the work.</>}</p>
     {required && <p className="mt-2 text-sm font-bold text-amber-900">Endorsement is needed now.</p>}
     {!required && endorsements.length === 0 && <p className="mt-2 text-sm text-amber-950">Nothing to endorse yet. This box opens for the Checking Technician once the Lead Technician presses Submit Physical Completion; he is then told.</p>}
-    {superseded && <p role="alert" className="mt-2 rounded border border-red-200 bg-white p-2 text-sm font-semibold text-red-800">The final cost or variation order changed after the last endorsement, so it no longer counts. Check the changes and endorse again.</p>}
+    {superseded && <p role="alert" className="mt-2 rounded border border-red-200 bg-white p-2 text-sm font-semibold text-red-800">The final cost or variation order changed after the last endorsement, so it no longer counts and your endorsement was not accepted for the current figures. Check the changes and endorse again.</p>}
     {finalCost && <div className="mt-3 rounded-lg border border-amber-200 bg-white p-3 text-sm" aria-label="Final cost being endorsed">
       <p className="font-semibold">You are endorsing this final cost</p>
       <p className="mt-1">Final contractor charge: <strong>{money(finalCost.final_contractor_amount)}</strong></p>
@@ -86,6 +89,7 @@ export default function TechnicianEndorsement({ workOrderId, required, canEndors
     {endorsements.length > 0
       ? <ul className="mt-3 space-y-2 text-sm">{endorsements.map((item) => <li key={item.id} className="rounded-lg border border-amber-200 bg-white p-3">
           <p className="font-semibold">{item.endorser} · {STAGE_LABEL[item.stage]} · {new Date(item.endorsed_at).toLocaleString("en-SG", { timeZone: "Asia/Singapore" })}</p>
+          {superseded && item.id === lastReviewEndorsementId && <p className="mt-1 rounded bg-red-50 p-2 text-sm font-semibold text-red-800">This endorsement no longer counts — it was not accepted for the current figures.</p>}
           <p className="mt-1 whitespace-pre-wrap text-slate-700">{item.statement}</p>
           {item.checks && item.checks.length > 0 && <div className="mt-2"><p className="font-semibold text-emerald-900">Checks confirmed by the independent checker</p>
             <ul className="mt-1 space-y-1">{item.checks.map((key) => <li key={key} className="flex gap-2"><span aria-hidden="true" className="font-black text-emerald-700">✓</span><span>{CHECK_LABELS.get(key) ?? key}</span></li>)}</ul></div>}

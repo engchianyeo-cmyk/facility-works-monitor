@@ -4,7 +4,7 @@ import { didYouMean, guideForPath, relatedFaqs, searchHelp, stageAdvice, starter
 import { placeAsked, roadAhead, workOrderTour } from "@/lib/help/work-order-tour";
 import { asksAboutMyChecker, asksWhoOnJob, checkerSummary } from "@/lib/help/checker";
 import { canTakeOver } from "@/lib/work-orders/permissions";
-import { appointedTechniciansNext } from "@/lib/work-orders/timeline-responsibility";
+import { appointedTechniciansNext, nextStepKey, responsibilityFor, stepCoveredByReview, withReviewEndorsementDue } from "@/lib/work-orders/timeline-responsibility";
 import { contractorPaymentExpected } from "@/lib/work-orders/timeline-payment-expected";
 import { supersededPart } from "@/lib/notices";
 import { durationText, eventLabel, outcomeLine } from "@/lib/work-orders/job-report";
@@ -902,5 +902,181 @@ describe("F2-66 a contractor job waiting for review still expects payment", () =
     expect(page).toContain("contractorPaymentExpected({");
     expect(page).toContain("paymentExists: Boolean(paymentRow.data)");
     expect(page).toContain("paymentLookupFailed: Boolean(paymentRow.error)");
+  });
+});
+
+/** F2-70 (owner, 8 Dec 2026): Hari Nair could not open a waiting notice — "Open and act" did nothing. */
+describe("F2-70 a waiting notice opens its Work Order with a real link", () => {
+  const list = read("components/notices/notices-list.tsx");
+  it("renders the waiting action as a link to the Work Order, so it opens even before the page's script runs", () => {
+    expect(list).toContain("Open and act");
+    expect(list).toContain('href={item.href || (item.workOrderId ? `/work-orders/${item.workOrderId}` : "#notices")}');
+  });
+  it("marks the notice read without delaying the navigation", () => {
+    expect(list).toContain("onClick={() => void markRead(item.ids)}");
+    expect(list).toContain("keepalive: true");
+    expect(list).not.toContain("router.push(item.href)");
+  });
+});
+
+/** F2-72 (owner, 8 Dec 2026): the timeline told the Approver to approve while the Checking Technician had not endorsed. */
+describe("F2-72 the Checking Technician endorses before the Approver approves a completed job", () => {
+  const steps = [
+    { key: "submitted", at: "x" }, { key: "approved", at: null }, { key: "started", at: "x" }, { key: "completed", at: "x" },
+    { key: "endorse-review", at: null }, { key: "reviewed", at: null },
+  ];
+  it("does not point at the empty Approve step once the work is physically completed", () => {
+    expect(stepCoveredByReview(steps, 1, "completed")).toBe(true);
+    expect(nextStepKey(steps, "completed")).toBe("endorse-review");
+  });
+  it("still points at the Approver before the work is done", () => {
+    expect(stepCoveredByReview(steps, 1, "submitted")).toBe(false);
+    expect(nextStepKey(steps, "submitted")).toBe("approved");
+  });
+  it("explains the emergency quotation on the card and sends the Approver to it after the endorsement", () => {
+    expect(page).toContain('label: order.emergency_work ? "Approve the quotation (after the work)" : "Approve"');
+    expect(page).toContain("Approved at the review, after the Checking Technician endorses");
+    expect(page).toContain("after the endorsement, approve the quotation, then Approve as Completed");
+    expect(read("lib/work-orders/timeline-responsibility.ts")).toContain("!step.at && !stepPassedOver(live, index, status) && !stepCoveredByReview(live, index, status)");
+  });
+});
+
+/** F2-73 (owner, 8 Dec 2026): the Approver was refused because the after-the-fact quotation was still a Draft. */
+describe("F2-73 the timeline sends the Lead Technician to submit the quotation before the Approver", () => {
+  const ctx = {
+    technician1Name: "Hari Nair", technician1Id: "t1", approverName: "Siti Rahman", endorserName: { submission: null, review: "Farid Ismail" },
+    inHouse: false, invoiceUploaded: false, viewer: { id: "a1", role: "facility_manager" },
+  };
+  it("points at the Lead Technician while the quotation is a Draft", () => {
+    const r = responsibilityFor("reviewed", { ...ctx, quotationDraft: true });
+    expect(r.role).toBe("Lead Technician");
+    expect(r.who).toBe("Hari Nair");
+    expect(r.action).toContain("Submit for Approval");
+    expect(r.href).toBe("#proposal-heading");
+    expect(r.viewerIsResponsible).toBe(false);
+  });
+  it("then asks the Approver to approve the quotation and the work", () => {
+    const r = responsibilityFor("reviewed", { ...ctx, quotationAwaitingApproval: true });
+    expect(r.role).toBe("Approver");
+    expect(r.action).toBe("approve the quotation (Independent Approval), then approve the work as Completed");
+    expect(r.viewerIsResponsible).toBe(true);
+  });
+  it("wires the quotation state into the page, and tells both people what it means", () => {
+    expect(page).toContain("const quotationDraftNow =");
+    expect(page).toContain("quotationDraft: quotationDraftNow");
+    expect(page).toContain("press Submit for Approval on the after-the-fact quotation");
+    expect(page).toContain("to submit the after-the-fact quotation; then approve it and Approve as Completed");
+  });
+});
+
+/** F2-74 (owner, 8 Dec 2026): Hari could not submit Ahmad's quotation draft after the 19:00 handover. */
+describe("F2-74 the assigned Technician can submit a quotation prepared before a handover", () => {
+  const migration = read("supabase/migrations/20261215150000_quotation_submit_after_handover.sql");
+  it("no longer requires the person who prepared the draft to be the person who submits it", () => {
+    expect(migration).not.toContain("or q.prepared_by is distinct from actor_id");
+  });
+  it("still allows only the assigned Technician of the facility to submit it", () => {
+    expect(migration).toContain("public.work_order_preparer_permitted(w.id)");
+    expect(migration).toContain("Only the assigned same-facility Technician may submit the quotation.");
+  });
+  it("keeps who prepared the draft in the record", () => {
+    expect(migration).toContain("'prepared_by',q.prepared_by");
+    expect(migration).toContain("F2-74 postcheck failed: the prepared_by restriction is still in submit_work_order_proposal_r1_scope_core");
+  });
+  it("replaces only the scope core and leaves the public scope wrapper in place", () => {
+    expect(migration).toContain("create or replace function public.submit_work_order_proposal_r1_scope_core");
+    expect(migration).not.toContain("create or replace function public.submit_work_order_proposal(");
+    expect(migration).toContain("position('release1_work_order_visible' in wrapper_def)");
+    expect(migration).toContain("submit_work_order_proposal is no longer the scope wrapper");
+  });
+});
+
+/** F2-75 (owner, 8 Dec 2026): Ahmad saw "Lead Technician: Not yet assigned" while Hari Nair was the Lead. */
+describe("F2-75 the page never says nobody is assigned when a Technician is", () => {
+  it("uses a safe label when a Technician cannot read another Technician's name", () => {
+    expect(page).toContain('if (!resolvedAssignee) resolvedAssignee = "A Technician of this facility (name not shown)";');
+    expect(page.indexOf('"A Technician of this facility (name not shown)"')).toBeGreaterThan(page.indexOf("if (!resolvedAssignee && order.assigned_technician_id)"));
+  });
+});
+
+/**
+ * F2-76 (owner, 8 Dec 2026): Farid Ismail endorsed at 7:28 pm; Hari Nair then submitted the after-the-fact quotation,
+ * so the database said a fresh endorsement was due. Farid's own page still said "Done · 7:28 pm", told him to wait for
+ * the Facility Manager and named the Approver as the next person — while the whole job was waiting for Farid.
+ */
+describe("F2-76 a superseded endorsement is not Done: the Checking Technician is named next, not the Approver", () => {
+  const completed = [
+    { key: "created", at: "x" }, { key: "submitted", at: "x" }, { key: "approved", at: null }, { key: "started", at: "x" },
+    { key: "finished", at: "x" }, { key: "completed", at: "x" },
+    // The endorsement row from before the quotation was submitted.
+    { key: "endorse-review", at: "2026-12-08T11:28:00Z" }, { key: "reviewed", at: null },
+  ];
+  it("shows the old endorsement as pending again when the database says a fresh one is due", () => {
+    const fresh = withReviewEndorsementDue(completed, true);
+    expect(fresh.find((step) => step.key === "endorse-review")?.at).toBeNull();
+    expect(nextStepKey(fresh, "completed")).toBe("endorse-review");
+    // Without that flag the old endorsement still counts and the Approver is next.
+    expect(nextStepKey(completed, "completed")).toBe("reviewed");
+  });
+  it("names the named Checking Technician, with the red box and the checklist link, and not the Approver", () => {
+    const ctx = {
+      technician1Name: "Hari Nair", technician1Id: "t1", technician2Name: "Farid Ismail", technician2Id: "t2",
+      approverName: "Siti Rahman", endorserName: { submission: null, review: "Farid Ismail" }, inHouse: false, invoiceUploaded: false,
+      viewer: { id: "t2", role: "technician" },
+    };
+    const key = nextStepKey(withReviewEndorsementDue(completed, true), "completed")!;
+    const mine = responsibilityFor(key as Parameters<typeof responsibilityFor>[0], ctx);
+    expect(mine).toMatchObject({ role: "Checking Technician", who: "Farid Ismail", href: "#technician-endorsement", viewerIsResponsible: true });
+    expect(mine.action).toContain("endorse");
+    const approver = responsibilityFor(key as Parameters<typeof responsibilityFor>[0], { ...ctx, viewer: { id: "a1", role: "facility_manager" } });
+    expect(approver.role).toBe("Checking Technician");
+    expect(approver.viewerIsResponsible).toBe(false);
+  });
+  it("the page asks the database before it builds the timeline, and says why the endorsement is due again", () => {
+    expect(page).toContain("withReviewEndorsementDue(timelineSteps(");
+    expect(page.indexOf('supabase.rpc("work_order_endorsement_status"')).toBeGreaterThan(-1);
+    expect(page.indexOf('supabase.rpc("work_order_endorsement_status"')).toBeLessThan(page.indexOf("const timeline = withReviewEndorsementDue("));
+    expect(page.indexOf("const timeline = withReviewEndorsementDue(")).toBeLessThan(page.indexOf("const nextKey = nextStepKey(timeline, status)"));
+    expect(page).toContain("Endorsed earlier, but the quotation or final cost changed after that — endorse again");
+  });
+/**
+ * F2-78 (owner, 8 Dec 2026): "update Ollie so that he can become smarter to advice users." Ollie must explain the
+ * new rules: an endorsement that stopped counting, the button that tells the blocker, and the Draft quotation.
+ */
+describe("F2-78 Ollie explains the blocker, the endorsement and the after-the-fact quotation", () => {
+  const top = (question: string, role: string, id: string) =>
+    expect(searchHelp(question, role as never).slice(0, 1).map((f) => f.id)).toContain(id);
+  it("answers the Checking Technician whose endorsement stopped counting", () => {
+    top("my endorsement no longer counts", "technician", "endorsement-not-counted");
+    top("my endorsement was not accepted", "technician", "endorsement-not-counted");
+    expect(searchHelp("my endorsement no longer counts", "technician")[0].answer).toContain("was not accepted for the current figures");
+  });
+  it("tells an Approver how to tell the person who is blocking the job", () => {
+    top("how do I tell him to do his part", "supervisor", "tell-the-blocker");
+    top("the job is stuck, nobody is responding", "facility_manager", "tell-the-blocker");
+    expect(searchHelp("how do I tell him to do his part", "supervisor")[0].answer).toContain("Tell him to do his part now");
+  });
+  it("gives each person one honest next step with the new facts", () => {
+    expect(stageAdvice("completed", "technician", false, { part: "checker", endorsementSuperseded: true })?.advice)
+      .toContain("Your earlier endorsement no longer counts, and it was not accepted for the current figures");
+    expect(stageAdvice("completed", "supervisor", false, { part: "approver", blocker: "Farid Ismail (Checking Technician) to check the work and final cost, then endorse" })?.advice)
+      .toContain('press "Tell him to do his part now"');
+    expect(stageAdvice("completed", "technician", false, { part: "lead", quotationDraft: true })?.advice)
+      .toContain("Submit the after-the-fact quotation now");
+    // Without the new facts the old, correct advice is unchanged.
+    expect(stageAdvice("completed", "technician", false, { part: "checker" })?.advice).toContain("Your turn: you are the Checking Technician");
+  });
+  it("the page tells Ollie who is blocking, what the endorsement covers and whether the quotation is a Draft", () => {
+    expect(page).toContain("blocker={nextResponsibility && !nextResponsibility.viewerIsResponsible ?");
+    expect(page).toContain("endorsementSuperseded={reviewEndorsementDue && Boolean(endorsementStatus?.superseded)}");
+    expect(page).toContain("quotationDraft={quotationDraftNow}");
+    expect(read("components/help/help-panel.tsx")).toContain("endorsementSuperseded: workOrder.endorsementSuperseded, blocker: workOrder.blocker, quotationDraft: workOrder.quotationDraft");
+  });
+});
+
+  it("tells the Checking Technician that his earlier endorsement was not accepted, on his banner and on that endorsement", () => {
+    expect(page).toContain("Your earlier endorsement no longer counts — endorse again");
+    expect(page).toContain("your endorsement was not accepted for the current figures");
+    expect(read("components/work-orders/technician-endorsement.tsx")).toContain("This endorsement no longer counts — it was not accepted for the current figures.");
   });
 });

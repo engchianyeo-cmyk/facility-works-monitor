@@ -28,7 +28,7 @@ import ActualWorkTimes from "@/components/work-orders/actual-work-times";
 import TechnicianEndorsement, { type Endorsement, type QuotationSummary } from "@/components/work-orders/technician-endorsement";
 import WorkCompletionSteps, { type CompletionStep } from "@/components/work-orders/work-completion-steps";
 import { DEFAULT_ENDORSEMENT_STAGE, endorsementStageLabel } from "@/lib/facility-settings";
-import { appointedTechniciansNext, nextStepKey, responsibilityFor, stepPassedOver, type Responsibility, type ResponsibilityContext, type TimelineStepKey } from "@/lib/work-orders/timeline-responsibility";
+import { appointedTechniciansNext, nextStepKey, responsibilityFor, stepCoveredByReview, stepPassedOver, withReviewEndorsementDue, type Responsibility, type ResponsibilityContext, type TimelineStepKey } from "@/lib/work-orders/timeline-responsibility";
 import { contractorPaymentExpected } from "@/lib/work-orders/timeline-payment-expected";
 import { canMutateWorkOrderEvidence } from "@/lib/evidence";
 import WorkOrderActions from "@/components/work-orders/work-order-actions";
@@ -74,7 +74,9 @@ function timelineSteps(order: Record<string, unknown>, endorsedAt: { submission:
   if (!raisedByPlan && ["before_submission", "both"].includes(endorsementSetting) && !order.emergency_work) steps.push({ key: "endorse-submission", label: "Checking Technician checks the Draft", at: endorsedAt.submission });
   if (!raisedByPlan) steps.push({ key: "submitted", label: "Submit for approval", at: submitted });
   steps.push(
-    { key: "approved", label: "Approve", at: at(order.approved_at) },
+    // F2-72 (owner, 8 Dec 2026): an emergency job is done before its quotation is approved, so the card says when
+    // that approval happens instead of looking like a step the Approver skipped.
+    { key: "approved", label: order.emergency_work ? "Approve the quotation (after the work)" : "Approve", at: at(order.approved_at) },
     { key: "started", label: "Start the work", at: at(order.actual_work_started_at) ?? at(order.started_at) },
     { key: "finished", label: "Finish the work", at: at(order.actual_work_ended_at) },
     { key: "completed", label: "Submit Physical Completion", at: at(order.completed_at) },
@@ -148,7 +150,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
 
   const supabase = await createClient();
-  await runShiftHandover(supabase); // M43: jobs in progress follow the duty crew at the shift change
+  await runShiftHandover(supabase); // M43/F2-69: jobs not yet started follow the duty crew at the shift change
   const orderQuery = supabase
     .from("work_orders")
     .select("*, categories(name), departments(code,name,colour_tag), asset:assets(asset_tag,name,asset_type,criticality,lifecycle_status,site,location,system:asset_systems(name,system_code))")
@@ -216,6 +218,10 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       const { data } = await supabase.from("profiles").select("display_name").eq("id", order.assigned_technician_id).maybeSingle();
       resolvedAssignee = safeHumanLabel(data?.display_name);
     }
+    // F2-75 (owner, 8 Dec 2026): Ahmad Rahim's view of FW-2026-0619 said "Lead Technician: Not yet assigned" while
+    // Hari Nair was the assigned Technician. A Technician may not read another Technician's profile, so the name
+    // lookup fails; say that someone is assigned instead of claiming nobody is.
+    if (!resolvedAssignee) resolvedAssignee = "A Technician of this facility (name not shown)";
   } else if (!resolvedAssignee && order.assigned_vendor_id) {
     resolvedAssignee = vendors.find((item) => item.id === order.assigned_vendor_id)?.name ?? null;
     if (!resolvedAssignee) {
@@ -354,6 +360,10 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
     id: quote.id, contractor: quote.contractor_legal_name ?? "Contractor", amount: Number(quote.total_amount), reference: quote.quotation_ref,
     awarded: quote.status === "approved" || (quote.status === "submitted" && quote.vendor_id === order.recommended_vendor_id),
   }));
+  // F2-73 (owner, 8 Dec 2026): Siti Rahman could not approve FW-2026-0619 because Hari Nair had only saved the
+  // after-the-fact quotation as a Draft. The timeline must point at Hari to submit it before it points at her.
+  const quotationDraftNow = !(order as { in_house_work?: boolean }).in_house_work && rawQuotations.some((quote) => ["draft", "returned"].includes(quote.status));
+  const quotationAwaitingApprovalNow = !(order as { in_house_work?: boolean }).in_house_work && rawQuotations.some((quote) => quote.status === "submitted");
   const latestEndorsement = {
     submission: endorsements.filter((item) => item.stage === "submission").map((item) => item.endorsed_at).sort().at(-1) ?? null,
     review: endorsements.filter((item) => item.stage === "review").map((item) => item.endorsed_at).sort().at(-1) ?? null,
@@ -391,12 +401,24 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
     inHouse: Boolean((order as { in_house_work?: boolean }).in_house_work),
     invoiceUploaded: Boolean((paymentRow.data as { invoice_uploaded_at?: string | null } | null)?.invoice_uploaded_at),
     contractorPayable,
+    quotationDraft: quotationDraftNow,
+    quotationAwaitingApproval: quotationAwaitingApprovalNow,
     preparer: { id: (order as { requested_by?: string | null }).requested_by ?? null, name: (order as { requested_by?: string | null }).requested_by ? nameById.get(String((order as { requested_by?: string | null }).requested_by)) ?? null : null },
     noPayment: { status: disposition?.status ?? null, proposedBy: disposition?.proposed_by ?? null },
     viewer: { id: identity.userId, role: identity.role },
   };
-  const timeline = timelineSteps(order, latestEndorsement, endorsementStageValue, (paymentRow.data as { invoice_uploaded_at?: string | null } | null)?.invoice_uploaded_at ?? null,
-    contractorPayable ? null : { approvedAt: disposition?.status === "approved" ? disposition.approved_at : null });
+  // D-11/D-20: the database decides whether the review endorsement is due (it must cover the current final cost
+  // and any variation order); readable by the second Technician as well as the reviewers.
+  const endorsementStatusResult = status === "completed" ? await supabase.rpc("work_order_endorsement_status", { p_work_order_id: id }) : null;
+  const endorsementStatus = (endorsementStatusResult && !endorsementStatusResult.error ? endorsementStatusResult.data : null) as
+    { ok?: boolean; due?: boolean; superseded?: boolean; blocked?: { code: string; message: string } | null;
+      final_cost?: { final_contractor_amount: number; variation_order: boolean | null; variation_justification: string | null; documents: number } | null } | null;
+  const reviewEndorsementDue = status === "completed" && endorsementStatus?.ok === true && endorsementStatus.due === true;
+  // F2-76 (owner, 8 Dec 2026): Farid endorsed at 7:28 pm; Hari then submitted the after-the-fact quotation, which changed
+  // the final cost the endorsement must cover. The old endorsement is not "Done" any more, so the timeline names the
+  // Checking Technician — not the Facility Manager — as the next person, and his own page turns red with the checklist.
+  const timeline = withReviewEndorsementDue(timelineSteps(order, latestEndorsement, endorsementStageValue, (paymentRow.data as { invoice_uploaded_at?: string | null } | null)?.invoice_uploaded_at ?? null,
+    contractorPayable ? null : { approvedAt: disposition?.status === "approved" ? disposition.approved_at : null }), reviewEndorsementDue);
   const nextKey = nextStepKey(timeline, status);
   // UAT 7 Nov 2026: while a Draft is not ready to submit, the submit step points to the first missing item
   // (e.g. Proposal / Quotation), not to the Submit button, which is not there yet.
@@ -544,17 +566,10 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
     return rank(a) - rank(b) || a.index - b.index;
   });
   const currentRework = activeReworkContext(String(order.status), activity ?? []);
-  // D-11/D-20: the database decides whether the review endorsement is due (it must cover the current final cost
-  // and any variation order); readable by the second Technician as well as the reviewers.
-  const endorsementStatusResult = status === "completed" ? await supabase.rpc("work_order_endorsement_status", { p_work_order_id: id }) : null;
-  const endorsementStatus = (endorsementStatusResult && !endorsementStatusResult.error ? endorsementStatusResult.data : null) as
-    { ok?: boolean; due?: boolean; superseded?: boolean; blocked?: { code: string; message: string } | null;
-      final_cost?: { final_contractor_amount: number; variation_order: boolean | null; variation_justification: string | null; documents: number } | null } | null;
   // A Technician who can check this Work Order is told in advance while the work is still under way (D-25 follow-up, 30 Oct).
   const upcomingCheck = identity.role === "technician" && identity.userId !== order.assigned_technician_id && identity.userId !== order.requested_by
     && (!secondTechnicianId || isNamedT2)
     && ["assigned", "in_progress"].includes(status) && ["before_review", "both"].includes(endorsementStageValue);
-  const reviewEndorsementDue = status === "completed" && endorsementStatus?.ok === true && endorsementStatus.due === true;
   const endorsementRequired = (status === "draft" && Boolean(approvalSummary?.missing_requirements?.includes("Second Technician endorsement")))
     || (status === "completed" && (reviewEndorsementDue || Boolean(verificationReadiness?.missing_requirements?.includes("Second Technician endorsement"))));
 
@@ -707,6 +722,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       <WorkOrderActions
         id={id}
         checkerInfo={{ name: secondTechnicianName, notSignedIn: checkerNotSignedIn, canChange: canSetSecondTechnician(identity.role, status) }}
+        canNudge={isApprovalAuthority(identity.role) && !["closed", "cancelled"].includes(status)}
         reference={order.work_order_number}
         title={order.title}
         location={location}
@@ -791,13 +807,15 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         : !order.assigned_technician_id && needsTechnician ? { text: "choose who does the work (Lead Technician or contractor)", href: "#primary-assignment" }
         : !secondTechnicianId && canSetSecondTechnician(identity.role, status) ? { text: "name the Checking Technician", href: "#technician-2" }
         : checkerNotSignedIn && canSetSecondTechnician(identity.role, status) ? { text: "the Checking Technician has never signed in: name another", href: "#technician-2" }
-        : status === "completed" ? { text: "after the endorsement, review the work and Approve as Completed", href: "#verification-readiness" }
+        : status === "completed" ? quotationDraftNow ? { text: `wait for ${resolvedAssignee ?? "the Lead Technician"} to submit the after-the-fact quotation; then approve it and Approve as Completed`, href: "#proposal-heading" }
+          : order.approved_at ? { text: "after the endorsement, review the work and Approve as Completed", href: "#verification-readiness" }
+          : { text: "after the endorsement, approve the quotation, then Approve as Completed", href: "#verification-readiness" }
         : status === "reviewed" ? { text: "check the payment step (contractor invoice or No payment required)", href: "#payment-heading" }
         : appointedNow ? { text: `nothing else to do now — you have appointed ${appointedNow.lead} (Lead) and ${appointedNow.checker} (Checking); next ${appointedNow.lead} ${appointedNow.action}; you will be told when it is your turn (${appointedNow.turn})`, href: "#people-on-this-job" }
         : nextResponsibility ? { text: `nothing to press now; next ${nextResponsibility.who} (${nextResponsibility.role}) to ${nextResponsibility.action}`, href: "#people-on-this-job" }
         : { text: "nothing to press now; check who is on the job", href: "#people-on-this-job" })
     : identity.role === "technician"
-      ? (order.assigned_technician_id === identity.userId ? { text: ["assigned", "in_progress"].includes(status) ? "you are the Lead Technician: your steps to submit" : "you are the Lead Technician: see what happens next", href: ["assigned", "in_progress"].includes(status) ? "#work-completion-steps" : "#execution-title" }
+      ? (order.assigned_technician_id === identity.userId ? { text: ["assigned", "in_progress"].includes(status) ? "you are the Lead Technician: your steps to submit" : quotationDraftNow ? "you are the Lead Technician: press Submit for Approval on the after-the-fact quotation" : "you are the Lead Technician: see what happens next", href: ["assigned", "in_progress"].includes(status) ? "#work-completion-steps" : quotationDraftNow ? "#proposal-heading" : "#execution-title" }
         : isNamedT2 ? { text: status === "completed" ? "you are the Checking Technician: check and endorse now" : "you are the Checking Technician: nothing until the work is submitted; see what you will check", href: "#technician-endorsement" }
         : { text: "you are not on this job; see who is", href: "#people-on-this-job" })
     : null;
@@ -813,6 +831,9 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         part={order.assigned_technician_id === identity.userId ? "lead" : secondTechnicianId && secondTechnicianId === identity.userId ? "checker" : ["supervisor", "facility_manager", "approver", "administrator"].includes(identity.role) ? "approver" : order.requested_by === identity.userId ? "raiser" : "none"}
         lead={resolvedAssignee ?? undefined} checker={secondTechnicianName ?? undefined}
         viewerIsNext={Boolean(nextResponsibility?.viewerIsResponsible)}
+        endorsementSuperseded={reviewEndorsementDue && Boolean(endorsementStatus?.superseded)}
+        blocker={nextResponsibility && !nextResponsibility.viewerIsResponsible ? `${nextResponsibility.who} (${nextResponsibility.role}) to ${nextResponsibility.action}` : null}
+        quotationDraft={quotationDraftNow}
         duplicate={Boolean((order as { duplicated_from_id?: string | null }).duplicated_from_id)}
         people={[
           { part: "Lead Technician (does the work)", name: resolvedAssignee ?? "not assigned yet", id: order.assigned_technician_id ?? null },
@@ -888,9 +909,10 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {timelineView.map(({ step, index }) => {
             const passedOver = stepPassedOver(timeline, index, status);
+            const coveredByReview = stepCoveredByReview(timeline, index, status);
             const notReached = isCancelledJob && !step.at && step.key !== "cancelled";
             const doneBy = step.at ? doneByFor(step.key) : null;
-            const who = step.key === "cancelled" || passedOver || notReached || doneBy ? null : pointToOutstanding(step.key, responsibilityFor(step.key as TimelineStepKey, responsibilityContext));
+            const who = step.key === "cancelled" || passedOver || coveredByReview || notReached || doneBy ? null : pointToOutstanding(step.key, responsibilityFor(step.key as TimelineStepKey, responsibilityContext));
             const isNext = step.key === nextKey;
             if (step.key === "cancelled") return (
               <li key={step.key} data-testid="timeline-cancelled" className="rounded-lg border-2 border-red-600 bg-red-50 p-3 text-sm">
@@ -904,7 +926,8 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
               <li key={step.key} className={`rounded-lg border p-3 text-sm ${step.at ? "border-emerald-200 bg-emerald-50" : notReached ? "border-dashed border-slate-300 bg-white text-slate-400" : isNext ? "border-2 border-red-600 bg-white" : "border-slate-200 bg-slate-50"}`}>
                 {isNext && <p className="mb-1 inline-block rounded bg-red-600 px-2 py-0.5 text-[11px] font-black uppercase tracking-wide text-white">Next</p>}
                 <p className="font-semibold">{step.label}</p>
-                <p className={`mt-1 text-xs ${notReached ? "text-slate-400" : "text-slate-500"}`}>{step.at ? `Done · ${formatDateTime(step.at)}` : notReached ? "Not reached: the Work Order was cancelled" : passedOver ? "Not recorded (passed over before the approval; can no longer be added)" : "Pending"}</p>
+                {/* F2-76 (owner, 8 Dec 2026): an endorsement given before the after-the-fact quotation was submitted no longer counts. */}
+                <p className={`mt-1 text-xs ${notReached ? "text-slate-400" : "text-slate-500"}`}>{step.at ? `Done · ${formatDateTime(step.at)}` : notReached ? "Not reached: the Work Order was cancelled" : passedOver ? "Not recorded (passed over before the approval; can no longer be added)" : coveredByReview ? "Approved at the review, after the Checking Technician endorses" : step.key === "endorse-review" && reviewEndorsementDue && endorsementStatus?.superseded ? "Endorsed earlier, but the quotation or final cost changed after that — endorse again" : "Pending"}</p>
                 {doneBy && <p className="mt-1 text-xs text-slate-700"><span className="font-semibold">{doneBy.label}:</span> {doneBy.name}</p>}
                 {who && who.role !== "System" && <p className="mt-1 text-xs text-slate-700"><span className="font-semibold">{who.role}:</span> {who.who}</p>}
                 {isNext && who?.viewerIsResponsible && <a href={who.href} className="mt-2 inline-block text-xs font-bold text-red-700 underline">Do this now →</a>}
@@ -985,8 +1008,11 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
       </div>}
 
       {endorsementRequired && canEndorse && <a href="#technician-endorsement" className="block rounded-xl border-4 border-red-600 bg-amber-100 p-4 text-amber-950 shadow-sm motion-safe:animate-pulse">
-        <span className="block text-lg font-black">You are the independent checker for this Work Order</span>
-        <span className="mt-1 block text-sm">Your endorsement is needed. Go to your checklist: {status === "draft" ? "site evidence and quotations" : "verify on site the work done and the materials installed against the contractor's final quotation, and the site evidence"}{checkerQuotations.length > 1 ? ", and the basis of the award against the competing quotations" : ""}.</span>
+        {/* F2-76 (owner, 8 Dec 2026): Farid must be told his earlier endorsement did not stick, not left to assume it was accepted. */}
+        <span className="block text-lg font-black">{reviewEndorsementDue && latestEndorsement.review ? "Your earlier endorsement no longer counts — endorse again" : "You are the independent checker for this Work Order"}</span>
+        <span className="mt-1 block text-sm">{reviewEndorsementDue && latestEndorsement.review
+          ? `You endorsed on ${formatDateTime(latestEndorsement.review)}, but the quotation or final cost changed after that, so your endorsement was not accepted for the current figures and the Approver cannot use it. Check the changes, then press Endorse as authentic again.`
+          : <>Your endorsement is needed. Go to your checklist: {status === "draft" ? "site evidence and quotations" : "verify on site the work done and the materials installed against the contractor's final quotation, and the site evidence"}{checkerQuotations.length > 1 ? ", and the basis of the award against the competing quotations" : ""}.</>}</span>
       </a>}
 
       {status === "draft" && isPreparer(context) && approvalReadiness && (
