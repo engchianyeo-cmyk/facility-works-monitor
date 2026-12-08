@@ -1,5 +1,7 @@
 import FacilityButtons from "@/components/facility-buttons";
 import { facilityScope } from "@/lib/facility-scope-server";
+import { NO_PAYMENT_REASON, noPaymentStatus } from "@/lib/finance-no-payment";
+import { loadNoPaymentRows } from "@/lib/finance-no-payment-server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentIdentity } from "@/lib/auth";
@@ -34,9 +36,14 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const supabase = await createClient();
   // D-82 (22 Nov 2026): the shared facility buttons (Finance sees the facilities it is staff of).
   const scope = await facilityScope(supabase, identity, facility ?? null);
-  const [{ data, error }, inHouseResult] = await Promise.all([supabase.rpc("work_order_finance_tracker"), supabase.rpc("work_order_in_house_cost_register")]);
+  const [{ data, error }, inHouseResult, noPaymentResult] = await Promise.all([
+    supabase.rpc("work_order_finance_tracker"),
+    supabase.rpc("work_order_in_house_cost_register"),
+    loadNoPaymentRows(supabase),
+  ]);
   const chosenName = scope.current === "all" ? null : scope.facilities.find((site) => site.id === scope.current)?.name ?? null;
   const inHouse = (inHouseResult.error ? [] : (inHouseResult.data ?? []) as InHouseRow[]).filter((row) => !chosenName || row.facility_name === chosenName);
+  const noPayment = scope.current === "all" ? noPaymentResult.rows : noPaymentResult.rows.filter((row) => row.facility_id === scope.current);
   const allRows = (error ? [] : (data ?? []) as Row[]);
   const payableIds = allRows.map((row) => row.work_order_id);
   const { data: payableFacilities } = scope.current !== "all" && payableIds.length ? await supabase.from("work_orders").select("id,facility_id").in("id", payableIds) : { data: [] };
@@ -47,8 +54,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   return <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-8">
     <div>
       <h1 className="text-3xl font-black">Contractor payments</h1>
-      <p className="mt-2 text-slate-600">Completed Work Orders with an approved payable. Payment terms run from the date Finance receives the invoice. Open a Work Order to confirm receipt or record payment.</p>
-      <p className="mt-3"><Link href="/finance/register" className="inline-block rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">Completed work register — in-house and contractor, due dates, CSV →</Link></p>
+      <p className="mt-2 text-slate-600">Completed Work Orders with an approved payable, and Work Orders with an approved No payment required decision. Payment terms run from the date Finance receives the invoice. Open a Work Order to confirm receipt or record payment.</p>
+      <p className="mt-3"><Link href="/finance/register" className="inline-block rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">Completed work register — in-house, contractor and no payment evidence, CSV →</Link></p>
     </div>
     <FacilityButtons facilities={scope.facilities} current={scope.current} />
     {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-4 text-red-800">The payment tracker could not be loaded.</p>}
@@ -75,6 +82,35 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         </table>
       </div>
     )}
+
+    <section aria-labelledby="no-payment-heading" className="space-y-3">
+      <div>
+        <h2 id="no-payment-heading" className="text-2xl font-black">No payment required — approved evidence</h2>
+        <p className="mt-1 text-slate-600">Work Orders closed without a contractor payment, with the reason and the independent approval. Finance keeps this as evidence that no payment is due.</p>
+        <p className="mt-2 text-sm"><Link href="/finance/register?status=no_payment_required" className="font-bold text-emerald-800 underline">Open in the completed work register →</Link></p>
+      </div>
+      {noPaymentResult.error ? <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-4 text-amber-950">The no-payment evidence could not be loaded. Do not rely on this section until it is available.</p>
+        : noPayment.length === 0 ? <p className="rounded border border-dashed p-6 text-slate-600">No approved no-payment Work Orders for this facility.</p> : (
+        <div className="overflow-x-auto rounded-xl border bg-white">
+          <table className="min-w-full text-sm">
+            <thead className="bg-slate-50 text-left"><tr>{["Work Order", "Facility", "Done by", "Reason", "Proposed by", "Approved by", "Status"].map((heading) => <th key={heading} className="px-4 py-3 font-bold">{heading}</th>)}</tr></thead>
+            <tbody className="divide-y">
+              {noPayment.map((row) => (
+                <tr key={row.work_order_id}>
+                  <td className="px-4 py-3"><Link href={`/work-orders/${row.work_order_id}`} className="font-bold text-blue-700 hover:underline">{row.work_order_number}</Link><p className="text-slate-600">{row.title}</p></td>
+                  <td className="px-4 py-3">{row.facility_name ?? "—"}</td>
+                  <td className="px-4 py-3">{row.in_house_work ? <b>In-house</b> : <><b>Contractor</b><br />{row.contractor_name ?? "—"}</>}</td>
+                  <td className="max-w-xs px-4 py-3"><b>{NO_PAYMENT_REASON[row.reason_code] ?? row.reason_code}</b><p className="text-slate-600">{row.reason}</p></td>
+                  <td className="px-4 py-3">{row.proposed_by_name}<br /><span className="text-xs text-slate-500">{day(row.proposed_at)}</span></td>
+                  <td className="max-w-xs px-4 py-3">{row.approved_by_name}<br /><span className="text-xs text-slate-500">{day(row.approved_at)}</span>{row.approval_note && <p className="mt-1 text-xs text-slate-600">{row.approval_note}</p>}</td>
+                  <td className="px-4 py-3"><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-800">{noPaymentStatus(row.work_order_status)}</span><p className="mt-1 text-xs text-slate-500">{row.closed_at ? `Closed ${day(row.closed_at)}` : "Not closed yet"}</p></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
 
     <section aria-labelledby="in-house-heading" className="space-y-3">
       <div>

@@ -231,6 +231,8 @@ back. Guards: `tests/facility2-uat-regressions.test.ts` (app and Ollie), `tests/
 
 | F2-66 | FW-2026-0007 (contractor quotation S$900 before GST) was waiting for Approve as Completed, but the Workflow timeline already showed "Approve No payment required (no contractor payment)" and "Close (paid, or no payment due)" | The page treated a missing `contractor_payment_assessments` row as no contractor payment; that row is only created by the review when it approves the contractor amount, so at `completed` the job looked unpaid | `contractorPaymentExpected` keeps a contractor job on the payment path until the review; after review, a missing payment assessment still allows the No payment required path; in-house work is unchanged | Regression F2-66 | App, to release |
 
+| F2-67 | Finance could not see Work Orders closed with an approved "No payment required" decision; the payment page listed only contractor payments with an assessment and in-house work, so Finance had no evidence that no payment was due | The Finance page and register only read `work_order_finance_tracker` (payable assessments) and the in-house register; the approved `work_order_financial_dispositions` row was only shown on the Work Order itself | The Finance page now has a "No payment required — approved evidence" section showing the Work Order, facility, contractor/in-house, reason, proposer, independent approver, approval note and date. The completed work register and CSV include the same evidence; a closed no-payment row without an approved disposition is labelled "Closed — no payment evidence" and outlined for Finance | Regression F2-67; `tests/finance-no-payment.test.ts` | App, to release |
+
 ## Why it happened again, and the rule from now on
 
 1. **Facility 2 used paths Facility One never did** (planned jobs made by FMWorks, uploaded drawings without room pins,
@@ -242,6 +244,9 @@ back. Guards: `tests/facility2-uat-regressions.test.ts` (app and Ollie), `tests/
 4. **Data was prepared without checking the source** (equipment type). Rule: checklists and plans are checked against the
    equipment register before loading (G-4).
 5. **Ollie was not updated with each change.** Rule: every change a user sees gets an Ollie answer and a ranking test.
+6. **Money evidence stopped at the Work Order.** Rule: every no-payment decision must appear in Finance's own register
+   with the reason, proposer, independent approver and approval note; a closed no-payment row without that evidence is a
+   red flag (F2-67).
 
 ## Go-live gate (all must be ticked before the app goes live)
 

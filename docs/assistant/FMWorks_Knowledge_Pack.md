@@ -150,7 +150,9 @@ safety**, and the Procurement Manager then admits it to the facility's list.
 
 If a Work Order that is not in-house is approved as Completed without any contractor quotation approved, there is no
 invoice to upload. Technician 1 (or a Supervisor or Facility Manager) uses **Propose No Payment Required**, and a
-different approver uses **Approve No Payment Required**; the Work Order then closes.
+different approver uses **Approve No Payment Required**; the Work Order then closes. Finance sees the approved decision
+under **No payment required — approved evidence** on the Finance page, with the reason, proposer, independent approver
+and approval note.
 
 ### Site SLA
 
@@ -168,9 +170,11 @@ the old one to **Earlier revisions**.
 
 - **For Finance** box at the top of each Work Order: who did the work, approvals, work performed, labour hours,
   amounts, invoice and payment.
-- **Completed work register** (Finance › Completed work register): every Work Order approved as Completed, in-house
-  or contractor, with status (Awaiting invoice, Invoice uploaded, Invoice received, Overdue, Paid), due dates and a
-  CSV download.
+- **No payment required — approved evidence** (Finance): Work Orders closed without a contractor payment, with the
+  reason, proposer, independent approver and approval note. This is Finance's evidence that no payment is due.
+- **Completed work register** (Finance › Completed work register): every Work Order approved as Completed, in-house,
+  contractor or no payment required, with status (Awaiting invoice, Invoice uploaded, Invoice received, Overdue,
+  Paid, No payment required), due dates, the no-payment evidence and a CSV download.
 
 ## Part 5 — How to write a good Work Order
 

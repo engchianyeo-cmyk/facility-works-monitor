@@ -145,16 +145,17 @@ export const PAGE_GUIDES: readonly PageGuide[] = [
     id: "finance",
     paths: ["/finance"],
     title: "Finance",
-    intro: "Invoices to check and payments to record, for the facilities you belong to.",
+    intro: "Invoices to check, payments to record and the evidence for Work Orders with no payment due, for the facilities you belong to.",
     steps: {
       all: [
-        "Completed work register: every Work Order approved as Completed, with its invoice and payment status and due dates; CSV download.",
+        "No payment required — approved evidence: Work Orders closed without a contractor payment, with the reason, proposer and independent approval. This is Finance's evidence that no payment is due.",
+        "Completed work register: every Work Order approved as Completed, in-house, contractor or no payment required, with its invoice and payment status and due dates; CSV download.",
         "On a Work Order, the For Finance box at the top has the approvals, amounts, invoice and payment.",
         "To confirm an invoice: click Open the invoice, tick \"I have checked the invoice against the approved amount\", enter the date received, press Confirm Invoice Received.",
         "Record the payment with the bank reference when paid.",
       ],
     },
-    related: ["finance-cant-confirm", "duplicate-reference"],
+    related: ["finance-cant-confirm", "duplicate-reference", "no-payment-evidence"],
   },
   {
     id: "drawings",
@@ -512,7 +513,8 @@ export const FAQS: readonly Faq[] = [
   { id: "contractor-missing", question: "The contractor I want is not in the list.", answer: "Only contractors approved for the facility appear. A new contractor goes through contractor admission: recommended, pre-qualified, approved for 2 trial jobs, then admitted.", keywords: ["contractor", "vendor", "missing", "list", "admission"] },
   { id: "finance-cant-confirm", question: "Finance can't confirm the invoice.", answer: "Click Open the invoice first, then tick \"I have checked the invoice against the approved amount\", enter the date received and press Confirm Invoice Received.", keywords: ["invoice", "confirm", "finance", "received"], roles: ["finance"] },
   { id: "duplicate-reference", question: "The app refuses my invoice number or payment reference.", answer: "That number is already recorded on another Work Order. Check the document and type the right one; don't rely on browser autofill.", keywords: ["invoice number", "payment reference", "duplicate", "refused"], roles: ["finance", "technician"] },
-  { id: "no-payment", question: "The job is Completed but there is no invoice.", answer: "If no contractor quotation was approved, Lead Technician (or a Supervisor or Facility Manager) uses Propose No Payment Required, and a different approver uses Approve No Payment Required. The Work Order then closes.", keywords: ["no payment", "no invoice", "close", "completed"] },
+  { id: "no-payment", question: "The job is Completed but there is no invoice.", answer: "If no contractor quotation was approved, Lead Technician (or a Supervisor or Facility Manager) uses Propose No Payment Required, and a different approver uses Approve No Payment Required. The Work Order then closes. Finance sees the approved decision under No payment required — approved evidence on the Finance page, with the reason, proposer, independent approver and approval note.", keywords: ["no payment", "no invoice", "close", "completed"] },
+  { id: "no-payment-evidence", question: "Where do I see Work Orders that needed no payment?", answer: "Open Finance. Under No payment required — approved evidence, each Work Order shows the facility, contractor or in-house, the reason, who proposed it, who independently approved it and the approval note and date. The Completed work register and its CSV include the same evidence. A closed no-payment row without an approved disposition is labelled Closed — no payment evidence and outlined in red for you to check.", keywords: ["no payment", "no-payment", "no payment required", "evidence", "finance evidence", "closed no payment", "no invoice", "why no payment"], roles: ["finance", "administrator"] },
   { id: "cancelled-timeline", question: "How do I read the Workflow timeline of a cancelled Work Order?", answer: "The timeline shows only what really happened. Green steps were done, each with who did it (Raised by, Submitted by, Approved by). The red Cancelled card gives the date, who cancelled it and the reason. The steps after that are greyed out and say Not reached: they never happened and nobody is responsible for them. The Overall box shows how long after it was raised it was cancelled. The person who raised a Work Order is shown as Raised by, not as a Technician. A planned-maintenance job raised by the maintenance plan starts with one card, Raised automatically by the maintenance plan, instead of Create the Draft and Submit for approval, because nobody prepared or submitted it. The Work Orders cancelled on 20 Nov 2026 say Cancelled by the trial clean-up (owner decision D-68): the owner reduced Preview to 10 open Work Orders while the facility is not fully staffed; that run used the Super-Administrator account, but it was not a personal decision on each job.", keywords: ["trial clean-up", "maintenance plan raised", "raised automatically", "create the draft", "submit for approval", "super administrator", "cancelled timeline", "cancelled work order", "workflow timeline", "not reached", "who cancelled", "why cancelled", "cancellation reason", "pending after cancelled", "raised by", "creator"] },
   { id: "cancelled", question: "Can a Cancelled Work Order be resumed?", answer: "No. If the work is still needed, the Technician who prepared it can raise it again as a new Draft.", keywords: ["cancelled", "resume", "reopen"] },
   { id: "email-missing", question: "I did not receive the email notice.", answer: "Check Spam. Notices always also appear in the app under Notices (the bell).", keywords: ["email", "notice", "spam", "notification"] },
@@ -747,6 +749,7 @@ export const STARTER_QUESTIONS: Record<"technician" | "approver" | "finance" | "
   finance: [
     "Finance can't confirm the invoice",
     "The job is Completed but there is no invoice",
+    "Where do I see Work Orders that needed no payment?",
     "The app refuses my invoice number",
   ],
   other: [

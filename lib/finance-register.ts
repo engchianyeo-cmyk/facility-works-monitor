@@ -1,4 +1,6 @@
 /** D-39 (7 Nov 2026): Finance's completed work register - row shape, statuses and formatting. */
+import { NO_PAYMENT_REASON, type NoPaymentRow } from "@/lib/finance-no-payment";
+
 export type RegisterRow = {
   work_order_id: string; work_order_number: string | null; title: string; facility_name: string | null; status: string;
   in_house_work: boolean; emergency_work: boolean; contractor_name: string | null; technician_name: string | null;
@@ -7,6 +9,8 @@ export type RegisterRow = {
   approved_amount: number | null; final_amount: number | null; invoice_reference: string | null; invoice_amount: number | null;
   invoice_uploaded_at: string | null; invoice_received_at: string | null; payment_due_at: string | null; payment_terms_days: number | null;
   paid_at: string | null; paid_amount: number | null; payment_reference: string | null; register_status: string;
+  /** F2-67: the approved disposition behind a no-payment row, so Finance sees the evidence in the register. */
+  no_payment?: NoPaymentRow | null;
 };
 
 export const GST_RATE = 0.09;
@@ -18,7 +22,9 @@ export const REGISTER_STATUS: Record<string, { label: string; tone: string; fina
   awaiting_invoice: { label: "Awaiting contractor invoice", tone: "bg-amber-100 text-amber-900", financeAction: false },
   paid: { label: "Paid", tone: "bg-emerald-100 text-emerald-900", financeAction: false },
   in_house: { label: "In-house — no payment", tone: "bg-slate-100 text-slate-800", financeAction: false },
-  closed_no_payment: { label: "Closed — no payment recorded", tone: "bg-slate-100 text-slate-800", financeAction: false },
+  no_payment_required: { label: "No payment required — approved", tone: "bg-slate-100 text-slate-800", financeAction: false },
+  // F2-67: a closed no-payment row without an approved disposition is a money-evidence gap, so Finance must check it.
+  closed_no_payment: { label: "Closed — no payment evidence", tone: "bg-red-100 text-red-900", financeAction: true },
 };
 
 export const money = (value: number | null | undefined) => value === null || value === undefined ? "—"
@@ -49,12 +55,16 @@ const csvCell = (value: unknown) => {
 
 export function registerCsv(rows: RegisterRow[]): string {
   const header = ["Work Order", "Title", "Facility", "Done by", "Contractor", "Approved by", "Completed", "Final amount before GST", "Invoice", "Invoice amount before GST",
-    "GST 9%", "Invoice total", "Invoice received", "Payment terms (days)", "Payment due", "Paid on", "Paid amount", "Payment reference", "Status"];
+    "GST 9%", "Invoice total", "Invoice received", "Payment terms (days)", "Payment due", "Paid on", "Paid amount", "Payment reference",
+    "No-payment reason", "No-payment explanation", "No-payment proposed by", "No-payment approved by", "No-payment approved on", "No-payment approval note", "Status"];
   const lines = rows.map((row) => {
     const gst = row.invoice_amount === null ? null : Math.round(row.invoice_amount * GST_RATE * 100) / 100;
     return [row.work_order_number, row.title, row.facility_name, row.in_house_work ? "In-house" : "Contractor", row.contractor_name, row.approved_by_name,
       day(row.completed_at), row.final_amount, row.invoice_reference, row.invoice_amount, gst, gst === null ? null : Math.round(((row.invoice_amount ?? 0) + gst) * 100) / 100,
       day(row.invoice_received_at), row.payment_terms_days, day(row.payment_due_at), day(row.paid_at), row.paid_amount, row.payment_reference,
+      row.no_payment ? NO_PAYMENT_REASON[row.no_payment.reason_code] ?? row.no_payment.reason_code : "",
+      row.no_payment?.reason ?? "", row.no_payment?.proposed_by_name ?? "", row.no_payment?.approved_by_name ?? "",
+      day(row.no_payment?.approved_at), row.no_payment?.approval_note ?? "",
       REGISTER_STATUS[row.register_status]?.label ?? row.register_status].map(csvCell).join(",");
   });
   return [header.map(csvCell).join(","), ...lines].join("\n");
