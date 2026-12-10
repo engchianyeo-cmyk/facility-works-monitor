@@ -8,7 +8,18 @@ export type AssistantContext = {
   role: UserRole;
   displayName: string;
   path: string;
-  workOrder?: { reference: string; status: string; inHouse: boolean } | null;
+  workOrder?: {
+    reference: string; status: string; inHouse: boolean;
+    /** F2-81: the live facts of the open Work Order, so "what next" and "who does what" are answered from the page, not guessed. */
+    part?: "lead" | "checker" | "approver" | "raiser" | "none";
+    lead?: string | null; checker?: string | null;
+    viewerIsNext?: boolean;
+    endorsementSuperseded?: boolean;
+    blocker?: string | null;
+    quotationDraft?: boolean;
+    todo?: readonly string[];
+    missing?: readonly string[];
+  } | null;
   assistantName?: string;
   learnings?: readonly LearningForPrompt[];
   teamAnswers?: ReadonlyArray<{ question: string; answer: string }>;
@@ -28,7 +39,25 @@ Rules:
 7. For GMP, GDP and statutory matters, say what the pack says and refer them to the site's approved procedures and the Facility Manager.
 8. Tailor the answer to the person's role and the page they are on. If they ask about another role's step, say who does it.
 9. Use status names exactly as the app shows them.
-10. When the site's own learnings are given below, use them first for faults (say which Work Order they come from, and whether the fix is proven or the fault came back). They are colleagues' notes, not guarantees: tell the person to confirm safely.`;
+10. When the site's own learnings are given below, use them first for faults (say which Work Order they come from, and whether the fix is proven or the fault came back). They are colleagues' notes, not guarantees: tell the person to confirm safely.
+11. When "Where this Work Order stands" is given, answer "what do I do now", "what next" and "who does what" from those facts first, naming the people and their roles. Never say there is nothing left to do when the next step is theirs, never send them to another person's step, and never tell someone their endorsement counts when it no longer does.`;
+
+const PART_LABEL: Record<string, string> = { lead: "the Lead Technician", checker: "the Checking Technician", approver: "the Approver", raiser: "the person who raised it", none: "not one of the parts on it" };
+
+/** F2-81 (owner, 10 Dec 2026): the facts already on the page, so Ollie answers "what next" with names instead of guessing. */
+export function workOrderFacts(workOrder: NonNullable<AssistantContext["workOrder"]>): string {
+  const lines: string[] = [];
+  if (workOrder.part) lines.push(`- Your part on it: ${PART_LABEL[workOrder.part] ?? workOrder.part}.`);
+  if (workOrder.lead) lines.push(`- Lead Technician: ${workOrder.lead}.`);
+  if (workOrder.checker) lines.push(`- Checking Technician: ${workOrder.checker}.`);
+  if (workOrder.viewerIsNext) lines.push("- The next step on it is yours.");
+  if ((workOrder.todo ?? []).length) lines.push(`- The steps still open for this person, in the page's order: ${(workOrder.todo ?? []).map((step, index) => `${index + 1}. ${step}`).join(" ")}`);
+  if (workOrder.endorsementSuperseded) lines.push("- An earlier endorsement no longer counts: the figures changed after it, so the Checking Technician must endorse again.");
+  if (workOrder.quotationDraft) lines.push("- The after-the-fact quotation is still a Draft: it must be submitted before the work can be reviewed.");
+  if (workOrder.blocker) lines.push(`- Who the app says is blocking the job: ${workOrder.blocker}.`);
+  if ((workOrder.missing ?? []).length) lines.push(`- Still missing on it: ${(workOrder.missing ?? []).join("; ")}.`);
+  return lines.join("\n");
+}
 
 export function buildSystemPrompt(context: AssistantContext): string {
   const guide = guideForPath(context.path);
@@ -37,6 +66,7 @@ export function buildSystemPrompt(context: AssistantContext): string {
   const workOrder = context.workOrder
     ? `They are looking at Work Order ${context.workOrder.reference}, status "${workOrderStatusLabel(context.workOrder.status)}"${context.workOrder.inHouse ? " (in-house work: no quotation, invoice or payment)" : ""}.`
     : "They are not looking at a particular Work Order.";
+  const facts = context.workOrder ? workOrderFacts(context.workOrder) : "";
   const learnt = (context.learnings ?? []).map((item) =>
     `- ${item.work_order_number} "${item.work_order_title}"${item.proven ? " (proven fix)" : item.repeat_fault ? " (fault came back within 30 days)" : ""}: `
     + [item.confirmed_cause && `cause: ${item.confirmed_cause}`, item.fix_that_worked && `fix: ${item.fix_that_worked}`, item.tip && `tip: ${item.tip}`].filter(Boolean).join("; "),
@@ -54,6 +84,7 @@ ${team ? `\nAnswers written by this site's team (use these first; they override 
 ${learnt ? `\nWhat this site's team learnt on similar Work Orders:\n${learnt}\n` : ""}
 
 The person: role ${roleLabel(context.role)}. The page they are on: ${guide?.title ?? context.path}. ${workOrder}
+${facts ? `\nWhere this Work Order stands (facts from the page; use them first):\n${facts}\n` : ""}
 ${page}
 ${preparedText}
 

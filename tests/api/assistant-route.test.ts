@@ -7,6 +7,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 vi.mock("@/lib/assistant/settings", () => ({ loadAssistantSettings: vi.fn().mockResolvedValue({ name: "Ollie" }) }));
 vi.mock("@/lib/assistant/prompt", () => ({ buildSystemPrompt: vi.fn().mockReturnValue("You are Ollie.") }));
 import { POST } from "@/app/api/assistant/route";
+import { buildSystemPrompt } from "@/lib/assistant/prompt";
 
 function client() {
   const limit = vi.fn().mockResolvedValue({ data: [], error: null });
@@ -14,7 +15,7 @@ function client() {
   const eq = vi.fn().mockReturnValue({ order });
   const select = vi.fn().mockReturnValue({ eq });
   const from = vi.fn().mockReturnValue({ select });
-  const rpc = vi.fn().mockResolvedValue({ data: { id: "question-1" }, error: null });
+  const rpc = vi.fn().mockImplementation((name: string) => Promise.resolve({ data: name === "work_order_learning_matches" ? [] : { id: "question-1" }, error: null }));
   return { client: { from, rpc }, rpc };
 }
 
@@ -84,5 +85,24 @@ describe("POST assistant", () => {
     expect(url).toBe("https://api.anthropic.com/v1/messages");
     expect(init.headers).toEqual({ "content-type": "application/json", "x-api-key": "test-key", "anthropic-version": "2023-06-01" });
     expect(JSON.parse(String(init.body))).toMatchObject({ model: "claude-haiku-5-5", messages: [{ role: "user", content: "How do I approve a Work Order?" }] });
+  });
+  // F2-81 (owner, 10 Dec 2026): the page's facts reach Ollie, so he names people instead of guessing.
+  test("passes the page's facts (who is on the job, whose turn, what is missing) to Ollie", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ content: [{ type: "text", text: "Finance has the invoice." }] }), { status: 200 })));
+    const request = new NextRequest("http://localhost/api/assistant", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question: "What happens next?", path: "/work-orders/1", workOrder: {
+        id: "a5da186d-f95e-417e-b25b-40d32a6689b0", reference: "FW-2026-0619", status: "reviewed", inHouse: false,
+        part: "approver", lead: "Hari Nair", checker: "Farid Ismail", viewerIsNext: false,
+        blocker: "Finance has the invoice", quotationDraft: true,
+        todo: [{ label: "Upload the contractor invoice", href: "#invoice" }], missing: ["the contractor invoice"],
+      } }),
+    });
+
+    expect((await POST(request)).status).toBe(200);
+    expect(buildSystemPrompt).toHaveBeenCalledWith(expect.objectContaining({ workOrder: expect.objectContaining({
+      reference: "FW-2026-0619", part: "approver", lead: "Hari Nair", checker: "Farid Ismail", viewerIsNext: false,
+      blocker: "Finance has the invoice", quotationDraft: true, todo: ["Upload the contractor invoice"], missing: ["the contractor invoice"],
+    }) }));
   });
 });

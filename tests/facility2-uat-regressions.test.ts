@@ -9,6 +9,7 @@ import { contractorPaymentExpected } from "@/lib/work-orders/timeline-payment-ex
 import { supersededPart } from "@/lib/notices";
 import { durationText, eventLabel, outcomeLine } from "@/lib/work-orders/job-report";
 import { validateEvidenceFile } from "@/lib/evidence";
+import { buildSystemPrompt } from "@/lib/assistant/prompt";
 
 /**
  * Facility 2 UAT, 1-2 Dec 2026 (owner: "I would like to confirm that these mistakes are captured and made good in the
@@ -991,6 +992,24 @@ describe("F2-74 the assigned Technician can submit a quotation prepared before a
   });
 });
 
+/** F2-79 (owner, 10 Dec 2026): Farid had endorsed twice, but his page still said "check and endorse now". */
+describe("F2-79 the Checking Technician is not asked to endorse twice", () => {
+  it("says his endorsement is done once the database no longer says it is due", () => {
+    expect(page).toContain('reviewEndorsementDue ? "you are the Checking Technician: check and endorse now" : "your endorsement is done; the Approver reviews the work next"');
+    expect(page).not.toContain('status === "completed" ? "you are the Checking Technician: check and endorse now"');
+  });
+});
+
+/** F2-80 (owner, 10 Dec 2026): after the price correction the Cost Summary still said "Highest quotation received S$380.20". */
+describe("F2-80 no quotation means none recorded, not the estimate", () => {
+  const workspace = read("components/work-orders/release-one-workspace.tsx");
+  it("says None recorded when no quotation was submitted or approved, and shows the estimate on its own line", () => {
+    expect(workspace).toContain('["Highest quotation received",highestQuote?`${money(highestQuote.total_amount)} (${vendorName(highestQuote)})`:"None recorded"]');
+    expect(workspace).toContain('["Estimate",data.financial?.estimated_cost!=null?money(data.financial.estimated_cost):"Not set"]');
+    expect(workspace).not.toContain('"Highest quotation received",highestQuote?`${money(highestQuote.total_amount)} (${vendorName(highestQuote)})`:money(data.financial?.estimated_cost)');
+  });
+});
+
 /** F2-75 (owner, 8 Dec 2026): Ahmad saw "Lead Technician: Not yet assigned" while Hari Nair was the Lead. */
 describe("F2-75 the page never says nobody is assigned when a Technician is", () => {
   it("uses a safe label when a Technician cannot read another Technician's name", () => {
@@ -1078,5 +1097,29 @@ describe("F2-78 Ollie explains the blocker, the endorsement and the after-the-fa
     expect(page).toContain("Your earlier endorsement no longer counts — endorse again");
     expect(page).toContain("your endorsement was not accepted for the current figures");
     expect(read("components/work-orders/technician-endorsement.tsx")).toContain("This endorsement no longer counts — it was not accepted for the current figures.");
+  });
+});
+
+/** F2-81 (owner, 10 Dec 2026): "Can you update Ollie to be smarter?" — he answers "what next" from the facts on the page. */
+describe("F2-81 Ollie answers what next from the facts on the page", () => {
+  it("is told who is on the job, whose turn it is and what is missing", () => {
+    const prompt = buildSystemPrompt({ role: "supervisor", displayName: "Siti Rahman", path: "/work-orders/abc", workOrder: {
+      reference: "FW-2026-0619", status: "reviewed", inHouse: false, part: "approver",
+      lead: "Hari Nair", checker: "Farid Ismail", viewerIsNext: false,
+      blocker: "Finance has the invoice", quotationDraft: true, todo: ["Upload the contractor invoice"], missing: ["the contractor invoice"],
+    } });
+    expect(prompt).toContain("Where this Work Order stands");
+    expect(prompt).toContain("Your part on it: the Approver");
+    expect(prompt).toContain("Lead Technician: Hari Nair");
+    expect(prompt).toContain("Checking Technician: Farid Ismail");
+    expect(prompt).toContain("1. Upload the contractor invoice");
+    expect(prompt).toContain("Who the app says is blocking the job: Finance has the invoice");
+    expect(prompt).toContain("Still missing on it: the contractor invoice");
+    expect(prompt).toContain('answer "what do I do now"');
+  });
+  it("does not invent facts when the page sends none", () => {
+    const prompt = buildSystemPrompt({ role: "technician", displayName: "T", path: "/", workOrder: { reference: "FW-1", status: "draft", inHouse: false } });
+    expect(prompt).not.toContain("Where this Work Order stands (facts from the page; use them first):");
+    expect(prompt).not.toContain("- Lead Technician:");
   });
 });

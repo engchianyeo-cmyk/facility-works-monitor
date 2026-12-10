@@ -816,7 +816,9 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         : { text: "nothing to press now; check who is on the job", href: "#people-on-this-job" })
     : identity.role === "technician"
       ? (order.assigned_technician_id === identity.userId ? { text: ["assigned", "in_progress"].includes(status) ? "you are the Lead Technician: your steps to submit" : quotationDraftNow ? "you are the Lead Technician: press Submit for Approval on the after-the-fact quotation" : "you are the Lead Technician: see what happens next", href: ["assigned", "in_progress"].includes(status) ? "#work-completion-steps" : quotationDraftNow ? "#proposal-heading" : "#execution-title" }
-        : isNamedT2 ? { text: status === "completed" ? "you are the Checking Technician: check and endorse now" : "you are the Checking Technician: nothing until the work is submitted; see what you will check", href: "#technician-endorsement" }
+        : isNamedT2 ? { text: status === "completed"
+            ? reviewEndorsementDue ? "you are the Checking Technician: check and endorse now" : "your endorsement is done; the Approver reviews the work next"
+            : "you are the Checking Technician: nothing until the work is submitted; see what you will check", href: "#technician-endorsement" }
         : { text: "you are not on this job; see who is", href: "#people-on-this-job" })
     : null;
 

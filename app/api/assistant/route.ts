@@ -9,7 +9,8 @@ import { createClient } from "@/lib/supabase/server";
 /**
  * D-58 option A: the in-app AI assistant. Off unless FMW_ASSISTANT_AI=on and ANTHROPIC_API_KEY are set.
  * It only explains and guides: it receives the question, the person's role, the page and (if open) the Work Order's
- * number and status, never their data, passwords or other facilities. Questions are not stored by FMWorks.
+ * number, status and the facts the page already shows (who is on it, whose turn it is, what is missing), never their
+ * data, passwords or other facilities. Questions are not stored by FMWorks.
  */
 const recent = new Map<string, number[]>();
 
@@ -38,9 +39,26 @@ export async function POST(request: Request) {
   if (!underLimit(identity.userId)) return NextResponse.json({ error: "You have asked many questions this hour. Please try again later or use the prepared answers." }, { status: 429 });
 
   const path = typeof body.path === "string" && body.path.startsWith("/") ? body.path.slice(0, 200) : "/";
-  const raw = body.workOrder as { id?: unknown; reference?: unknown; status?: unknown; inHouse?: unknown } | null | undefined;
+  const raw = body.workOrder as Record<string, unknown> | null | undefined;
+  // F2-81 (owner, 10 Dec 2026): the page already knows who is on the job and whose turn it is; Ollie answers from that.
+  const words = (value: unknown, max: number) => typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null;
+  const list = (value: unknown, max = 6, each = 160) => Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((item) => item.trim().slice(0, each)).slice(0, max)
+    : [];
+  const part = ["lead", "checker", "approver", "raiser", "none"].includes(String(raw?.part)) ? raw?.part as "lead" | "checker" | "approver" | "raiser" | "none" : undefined;
   const workOrder = raw && typeof raw.reference === "string" && typeof raw.status === "string"
-    ? { reference: raw.reference.slice(0, 40), status: raw.status.slice(0, 40), inHouse: raw.inHouse === true }
+    ? {
+        reference: raw.reference.slice(0, 40), status: raw.status.slice(0, 40), inHouse: raw.inHouse === true,
+        part,
+        lead: words(raw.lead, 80), checker: words(raw.checker, 80),
+        viewerIsNext: raw.viewerIsNext === true,
+        endorsementSuperseded: raw.endorsementSuperseded === true,
+        blocker: words(raw.blocker, 240),
+        quotationDraft: raw.quotationDraft === true,
+        // The page sends each step as { label, href }; Ollie needs the label only.
+        todo: Array.isArray(raw.todo) ? raw.todo.map((item) => typeof item === "string" ? item : String((item as { label?: unknown } | null)?.label ?? "")).filter((item) => item.trim().length > 0).map((item) => item.trim().slice(0, 160)).slice(0, 6) : [],
+        missing: list(raw.missing),
+      }
     : null;
 
   // D-59a: what the team learnt on similar jobs (row security: only Work Orders this person may see).

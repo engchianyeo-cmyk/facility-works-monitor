@@ -120,6 +120,33 @@ select public.roster_auto_handover(pg_temp.u(101)) as auto2 \gset
 select pg_temp.assert_true(((:'auto2')::jsonb->>'handed_over')::int=1 and (select assigned_technician_id = any(:'duty'::uuid[]) from public.work_orders where id=current_setting('m43.w3')::uuid),'a job not yet started goes to the duty Technician: '||:'auto2');
 select pg_temp.assert_true(exists(select 1 from public.work_order_handovers where work_order_id=current_setting('m43.w3')::uuid and kind='automatic' and status='accepted' and note like 'Not started yet.%'),'logged as automatic and not started');
 select pg_temp.assert_true(((public.roster_auto_handover(pg_temp.u(101)))->>'handed_over')::int=0,'once per shift');
+-- F2-82 (owner, 10 Dec 2026, found by release:verify at 22:12): the only Technician on duty is the job's own
+-- Checking Technician. The job still moves to him (it must not wait with someone off duty), and he cannot stay his
+-- own checker: the Checking Technician is named again.
+select set_config('m43.sd', (select shift_date::text from public.roster_shift_of(pg_temp.u(101), now())), true);
+select set_config('m43.sk', (select kind from public.roster_shift_of(pg_temp.u(101), now())), true);
+select case when exists(select 1 from public.roster_shift_assignments where facility_id=pg_temp.u(101) and shift_date=current_setting('m43.sd')::date and kind=current_setting('m43.sk')) then '1' else '0' end as had \gset
+select set_config('m43.had', :'had', true);
+update public.roster_shift_assignments set technician_ids = array[pg_temp.u(28)], active = true
+ where facility_id=pg_temp.u(101) and shift_date=current_setting('m43.sd')::date and kind=current_setting('m43.sk');
+insert into public.roster_shift_assignments(facility_id, shift_date, kind, supervisor_id, technician_ids, reason, set_by)
+select pg_temp.u(101), current_setting('m43.sd')::date, current_setting('m43.sk'), pg_temp.u(11), array[pg_temp.u(28)], 'F2-82 test', pg_temp.u(2)
+ where not exists(select 1 from public.roster_shift_assignments where facility_id=pg_temp.u(101) and shift_date=current_setting('m43.sd')::date and kind=current_setting('m43.sk'));
+select pg_temp.act(pg_temp.u(21));
+select public.create_work_order(jsonb_build_object('title','M43 F2-82 job','location','Pump room','facility_id',pg_temp.u(101),'priority','high')) as wo4 \gset
+select set_config('m43.w4', (:'wo4')::jsonb->'work_order'->>'id', true);
+set local session_replication_role = replica;
+update public.work_orders set status='assigned', assigned_technician_id=pg_temp.u(21), second_technician_id=pg_temp.u(28), started_at=null, assigned_at=now()-interval '2 days' where id=current_setting('m43.w4')::uuid;
+set local session_replication_role = origin;
+select pg_temp.act(pg_temp.u(11));
+select public.roster_auto_handover(pg_temp.u(101)) as auto4 \gset
+select pg_temp.assert_true(((:'auto4')::jsonb->>'handed_over')::int=1,'F2-82 the job moves to the only duty Technician: '||:'auto4');
+select pg_temp.assert_true((select assigned_technician_id=pg_temp.u(28) and second_technician_id is distinct from pg_temp.u(28) from public.work_orders where id=current_setting('m43.w4')::uuid),'F2-82 the duty Technician is the Lead, never his own Checking Technician');
+delete from public.roster_shift_assignments where facility_id=pg_temp.u(101) and shift_date=current_setting('m43.sd')::date and kind=current_setting('m43.sk') and current_setting('m43.had')='0';
+set local session_replication_role = replica;
+update public.work_orders set status='in_progress' where id=current_setting('m43.w4')::uuid;
+set local session_replication_role = origin;
+
 select pg_temp.act(pg_temp.u(30));
 select pg_temp.assert_true(((public.roster_auto_handover(pg_temp.u(101)))->>'ok')::boolean is false,'another facility''s staff cannot run it');
 
