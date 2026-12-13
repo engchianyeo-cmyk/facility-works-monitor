@@ -115,7 +115,8 @@ export function canTakeOver(input: {
     return input.checkingTechnicianId !== input.actorId && ["approved", "assigned", "in_progress"].includes(input.status);
   }
   // M52 (owner, 3 Dec 2026): the duty Technician takes a job not yet started from a Technician who is not on duty.
-  return !input.started && input.actorOnDuty === true && input.holderOnDuty === false && ["approved", "assigned"].includes(input.status);
+  // M62 (owner, 13 Dec 2026): ... and a Draft, so he can finish and submit it.
+  return !input.started && input.actorOnDuty === true && input.holderOnDuty === false && ["draft", "approved", "assigned"].includes(input.status);
 }
 
 export function canRecordWork(context: WorkflowContext): boolean {

@@ -39,6 +39,8 @@ describe("F2-01/02 the right Technician can always do the work", () => {
     expect(canTakeOver({ ...off, holderOnDuty: true })).toBe(false);
     expect(canTakeOver({ ...off, actorOnDuty: false })).toBe(false);
     expect(canTakeOver({ ...off, contractorOrTeam: true })).toBe(false);
+    // M62 (owner, 13 Dec 2026): a Draft too.
+    expect(canTakeOver({ ...off, status: "draft" })).toBe(true);
   });
   it("reads the holder's role from data a Technician can see (not other people's profiles)", () => {
     expect(page).toContain('supabase.rpc("visible_facility_memberships")');
@@ -1158,9 +1160,21 @@ describe("F2-84 every Work Order says where the work is and links the drawing", 
 describe("F2-85 Ollie knows who may act on a Work Order", () => {
   it("answers whether the duty Technician can submit a Draft, and tells a person not on the job how to get it done", () => {
     expect(searchHelp("can the duty technician submit the work order for approval", "technician")[0]?.id).toBe("who-can-submit-draft");
-    expect(stageAdvice("draft", "technician", true, { part: "none", lead: "Ahmad Rahim" })?.advice).toContain("ask the Supervisor to make you the Lead");
+    expect(stageAdvice("draft", "technician", true, { part: "none", lead: "Ahmad Rahim" })?.advice).toContain("press Take over this job");
     const prompt = read("lib/assistant/prompt.ts");
     expect(prompt).toContain("12. Who may act on a Work Order");
     expect(prompt).toContain('if (workOrder.part === "none")');
+  });
+});
+
+/** F2-86 (owner, 13 Dec 2026): "Yes, a duty Technician may take over a Draft" (M62). */
+describe("F2-86 the duty Technician may take over a Draft whose Lead is off duty", () => {
+  it("shows Take over on a Draft, explains it, and the database allows it", () => {
+    expect(read("components/work-orders/take-over-job.tsx")).toContain("finish the Draft (location, photo, anything still missing) and submit it for approval");
+    expect(page).toContain('draft={status === "draft"}');
+    const m62 = read("supabase/migrations/20261217120000_duty_technician_takes_over_draft.sql");
+    expect(m62).toContain("w.status in ('draft','approved','assigned')");
+    expect(m62).toContain("accepted_at=case when w.status='draft' then accepted_at else pg_catalog.now() end");
+    expect(read("scripts/release-verify.mjs")).toContain('sql("tests/sql/draft_takeover.test.sql")');
   });
 });
