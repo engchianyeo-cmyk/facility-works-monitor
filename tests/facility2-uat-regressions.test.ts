@@ -4,6 +4,7 @@ import { didYouMean, guideForPath, relatedFaqs, searchHelp, stageAdvice, starter
 import { placeAsked, roadAhead, workOrderTour } from "@/lib/help/work-order-tour";
 import { asksAboutMyChecker, asksWhoOnJob, checkerSummary } from "@/lib/help/checker";
 import { canTakeOver } from "@/lib/work-orders/permissions";
+import { notOkFilter, type NotOkRow } from "@/lib/not-ok";
 import { appointedTechniciansNext, nextStepKey, responsibilityFor, stepCoveredByReview, withReviewEndorsementDue } from "@/lib/work-orders/timeline-responsibility";
 import { contractorPaymentExpected } from "@/lib/work-orders/timeline-payment-expected";
 import { supersededPart } from "@/lib/notices";
@@ -1121,5 +1122,45 @@ describe("F2-81 Ollie answers what next from the facts on the page", () => {
     const prompt = buildSystemPrompt({ role: "technician", displayName: "T", path: "/", workOrder: { reference: "FW-1", status: "draft", inHouse: false } });
     expect(prompt).not.toContain("Where this Work Order stands (facts from the page; use them first):");
     expect(prompt).not.toContain("- Lead Technician:");
+  });
+});
+
+/** F2-83 (owner, 13 Dec 2026): "Where is the Not OK list?" then "Proceed to build a Not OK list". */
+describe("F2-83 one Not OK list for rounds, weekly checks and job checklists", () => {
+  it("filters items with no fault yet and faults still open, and is linked from Daily round and Ollie", () => {
+    const base = { record: "x", recordHref: "/", at: "2026-12-13T00:00:00Z", what: "AHU-02 · fan", reading: null, note: null, by: "Hari" };
+    const rows: NotOkRow[] = [
+      { ...base, source: "Daily round", faultId: null },
+      { ...base, source: "Weekly checks", faultId: "f1", faultStatus: "draft" },
+      { ...base, source: "Daily round", faultId: "f2", faultStatus: "closed" },
+      { ...base, source: "Job checklist", faultId: null },
+    ];
+    expect(notOkFilter(rows, "all")).toHaveLength(4);
+    expect(notOkFilter(rows, "no-fault")).toHaveLength(1);
+    expect(notOkFilter(rows, "open").map((r) => r.faultId)).toEqual(["f1"]);
+    expect(read("app/not-ok/page.tsx")).toContain('data-testid="not-ok-table"');
+    expect(read("app/daily-round/page.tsx")).toContain('data-testid="not-ok-link"');
+    expect(searchHelp("where is the not ok list", "supervisor")[0]?.id).toBe("not-ok-list");
+  });
+});
+
+/** F2-84 (owner, 13 Dec 2026): "inform the user of the location of the work order: the drawing number with description and the room no., and direct him to the drawing." */
+describe("F2-84 every Work Order says where the work is and links the drawing", () => {
+  it("shows the room, the drawing that shows it, and links to open it and to the location star", () => {
+    expect(page).toContain('data-testid="work-order-where"');
+    expect(page).toContain('data-testid="where-open-drawing"');
+    expect(page).toContain("drawingForPlace({ reference: area?.drawing_reference");
+    expect(page.indexOf('data-testid="work-order-where"')).toBeLessThan(page.indexOf("<WorkOrderDecisionHeader"));
+  });
+});
+
+/** F2-85 (owner, 13 Dec 2026): "Update Ollie so that he is aware" who may submit a Draft and how the duty Technician can. */
+describe("F2-85 Ollie knows who may act on a Work Order", () => {
+  it("answers whether the duty Technician can submit a Draft, and tells a person not on the job how to get it done", () => {
+    expect(searchHelp("can the duty technician submit the work order for approval", "technician")[0]?.id).toBe("who-can-submit-draft");
+    expect(stageAdvice("draft", "technician", true, { part: "none", lead: "Ahmad Rahim" })?.advice).toContain("ask the Supervisor to make you the Lead");
+    const prompt = read("lib/assistant/prompt.ts");
+    expect(prompt).toContain("12. Who may act on a Work Order");
+    expect(prompt).toContain('if (workOrder.part === "none")');
   });
 });

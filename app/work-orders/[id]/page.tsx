@@ -43,6 +43,7 @@ import { canLinkWorkOrderAsset, type AssetSummary } from "@/lib/assets/types";
 import { operationalLabel, roleLabel, workOrderStatusLabel } from "@/lib/product-terminology";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient, isAdminConfigured } from "@/lib/supabase/admin";
+import { drawingForPlace } from "@/lib/help/places";
 import { buildWorkOrderDecisionModel, safeHumanLabel } from "@/lib/work-orders/decision-header";
 import { authorizedExecutionActions } from "@/lib/work-orders/execution-interaction";
 import { TakeOverJob } from "@/components/work-orders/take-over-job";
@@ -328,6 +329,14 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
   // UAT 18 Nov 2026: Facility One's built-in drawings are shown only for Facility One.
   const { data: drawingFacility } = order.facility_id ? await supabase.from("sites").select("code,name").eq("id", order.facility_id).maybeSingle() : { data: null };
   const markupDrawings = markupDrawingsFor(facilityDrawings, drawingFacility as { code: string | null; name: string | null } | null);
+  // Owner, 13 Dec 2026 (F2-84): every Work Order says where the work is: the room, and the drawing that shows it, with a link.
+  const areaId = (order as { facility_area_id?: string | null }).facility_area_id ?? null;
+  const { data: areaRow } = areaId ? await supabase.from("facility_areas").select("area_code,name,level,drawing_reference").eq("id", areaId).maybeSingle() : { data: null };
+  const area = areaRow as { area_code: string; name: string; level: string | null; drawing_reference: string | null } | null;
+  const assetLocation = (order as { asset?: { location?: string | null } | null }).asset?.location ?? null;
+  const whereDrawing = drawingForPlace({ reference: area?.drawing_reference, level: area?.level, code: area?.area_code, text: (order as { location?: string | null }).location ?? assetLocation },
+    facilityDrawings.map((d) => ({ id: d.id, code: d.code, title: d.title, revision: d.revision ?? null })));
+  const whereRoom = area ? `${area.area_code.replace(/^([A-Z]?\d+)-/i, "$1.")} ${area.name}` : (order as { location?: string | null }).location ?? assetLocation ?? null;
   const finalCost = finalCostResult.error ? null : (finalCostResult.data as { confirmed_actual_cost: number } | null)?.confirmed_actual_cost ?? null;
   const approvedAmount = financialControlResult.error ? null : (financialControlResult.data as { approved_budget: number | null } | null)?.approved_budget ?? null;
   const copiedIds = (copiedResult.error ? [] : copiedResult.data ?? []).map((row) => String(row.profile_id));
@@ -844,6 +853,19 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
           ...(duty?.supervisor?.name ? [{ part: "Duty Supervisor now (approves and reviews)", name: duty.supervisor.name, id: duty.supervisor.id }] : []),
         ]}
         todo={["assigned", "in_progress"].includes(status) && order.assigned_technician_id === identity.userId ? completionSteps.filter((step) => !step.done).map((step) => ({ label: step.label, href: step.href })) : undefined} />
+
+      {/* F2-84: where the work is, and the drawing that shows it. */}
+      <section aria-label="Where the work is" data-testid="work-order-where" className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-sky-300 bg-sky-50 p-4 text-sm text-sky-950">
+        <span aria-hidden className="text-xl">📍</span>
+        <div className="min-w-0 flex-1">
+          <p className="font-black">Where: {whereRoom ?? "location not recorded"}{drawingFacility && (drawingFacility as { name?: string | null }).name ? ` · ${(drawingFacility as { name?: string | null }).name}` : ""}</p>
+          <p className="mt-0.5">{whereDrawing
+            ? <>Shown on drawing <strong>{whereDrawing.code}</strong> — {whereDrawing.title}{whereDrawing.revision ? ` (Rev ${whereDrawing.revision})` : ""}</>
+            : "No drawing is linked to this room yet. A Supervisor or the Facility Administrator can set it in Facility set-up (areas)."}</p>
+        </div>
+        {whereDrawing && <a href={facilityDrawingSrc(whereDrawing.id)} target="_blank" rel="noopener" data-testid="where-open-drawing" className="min-h-11 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-black text-white hover:bg-sky-800">Open the drawing ↗</a>}
+        <a href="#drawings-documents-heading" className="min-h-11 rounded-lg border-2 border-sky-600 bg-white px-4 py-2 text-sm font-bold text-sky-900">See the location star ↓</a>
+      </section>
 
       <WorkOrderDecisionHeader
         reference={order.work_order_number}

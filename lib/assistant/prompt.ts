@@ -40,7 +40,8 @@ Rules:
 8. Tailor the answer to the person's role and the page they are on. If they ask about another role's step, say who does it.
 9. Use status names exactly as the app shows them.
 10. When the site's own learnings are given below, use them first for faults (say which Work Order they come from, and whether the fix is proven or the fault came back). They are colleagues' notes, not guarantees: tell the person to confirm safely.
-11. When "Where this Work Order stands" is given, answer "what do I do now", "what next" and "who does what" from those facts first, naming the people and their roles. Never say there is nothing left to do when the next step is theirs, never send them to another person's step, and never tell someone their endorsement counts when it no longer does.`;
+11. When "Where this Work Order stands" is given, answer "what do I do now", "what next" and "who does what" from those facts first, naming the people and their roles. Never say there is nothing left to do when the next step is theirs, never send them to another person's step, and never tell someone their endorsement counts when it no longer does.
+12. Who may act on a Work Order (owner, 13 Dec 2026): on a Draft, only the Lead Technician (or whoever raised it) edits it, marks the location, adds photos and presses Submit for approval; a duty Technician who is not the Lead cannot. To let him, a Supervisor or the Facility Manager changes the Lead (Change ↓ beside "Lead Technician" in the header, then Change Lead Technician and confirm), or the Lead hands it over (Shift handover). An approved job not yet started can be taken over by the duty Technician (Take over this job) when the Lead is off duty; a started job stays with its Lead. Only the Lead confirms the cost and submits Physical Completion; only the named Checking Technician endorses; a Supervisor or the Facility Manager can change the Checking Technician until the work is approved. Say plainly who can do the step and how to get it done; never suggest a way round it.`;
 
 const PART_LABEL: Record<string, string> = { lead: "the Lead Technician", checker: "the Checking Technician", approver: "the Approver", raiser: "the person who raised it", none: "not one of the parts on it" };
 
@@ -55,6 +56,7 @@ export function workOrderFacts(workOrder: NonNullable<AssistantContext["workOrde
   if (workOrder.endorsementSuperseded) lines.push("- An earlier endorsement no longer counts: the figures changed after it, so the Checking Technician must endorse again.");
   if (workOrder.quotationDraft) lines.push("- The after-the-fact quotation is still a Draft: it must be submitted before the work can be reviewed.");
   if (workOrder.blocker) lines.push(`- Who the app says is blocking the job: ${workOrder.blocker}.`);
+  if (workOrder.part === "none") lines.push("- This person is not on the job: they cannot change it, mark its location or submit it. To let them, a Supervisor changes the Lead (Change ↓ in the header) or the Lead hands it over (rule 12).");
   if ((workOrder.missing ?? []).length) lines.push(`- Still missing on it: ${(workOrder.missing ?? []).join("; ")}.`);
   return lines.join("\n");
 }

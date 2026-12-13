@@ -65,7 +65,7 @@ export default async function DailyRoundPage({ searchParams }: { searchParams: S
       <p className="text-xs font-black uppercase tracking-widest text-blue-700">Maintenance</p>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="mt-1 text-3xl font-black text-slate-950">Daily round and weekly checks</h1>
-        <div className="flex flex-wrap gap-2">{tab === "daily" && checks.length > 0 && <PrintButton label="Print checklist (paper form)" />}
+        <div className="flex flex-wrap gap-2">{/* Owner, 13 Dec 2026 (F2-83): every Not OK in one list. */}<Link href={`/not-ok?facility=${facility.id}`} data-testid="not-ok-link" className="min-h-11 rounded-lg border border-amber-400 bg-amber-50 px-4 py-2 text-sm font-bold text-amber-900 print:hidden">Not OK list</Link>{tab === "daily" && checks.length > 0 && <PrintButton label="Print checklist (paper form)" />}
         {editor === true && <Link href={`/daily-round/setup?facility=${facility.id}`} className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold print:hidden">Set up the round and checklist</Link>}</div>
       </div>
       <p className="mt-2 max-w-3xl text-sm text-slate-600 print:hidden">Routine checks, kept as a record when completed. Record each item as you go; it is saved straight away. Anything Not OK can be reported as a fault right under the item (a separate Work Order) — then carry on.</p>

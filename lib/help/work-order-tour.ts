@@ -221,6 +221,7 @@ const PLACES: Array<{ match: RegExp; place: PagePlace }> = [
   { match: /\b(start(ed)? and end(ed)?|work times?|actual times?|start time|end time)\b/i, place: { label: "Actual work times", ids: ["actual-work-times"] } },
   { match: /\b(endorse|endorsement|checking technician box)\b/i, place: { label: "Checking Technician endorsement", ids: ["technician-endorsement"] } },
   { match: /\b(submit|physical completion|work record|labour hours|statement)\b/i, place: { label: "Technician execution (Submit Physical Completion)", ids: ["execution-title"] } },
+  // F2-83: the Not OK list is its own page, reached from Daily round; on a Work Order the checklist is the place.
   { match: /\b(steps|what is left|to.?do)\b/i, place: { label: "Steps to submit", ids: ["work-completion-steps"] } },
   { match: /\b(drawing|location|layout|star)\b/i, place: { label: "Drawings & Documents (location)", ids: ["drawings-documents-heading", "drawing-markup-heading"] } },
   { match: /\b(timeline|workflow)\b/i, place: { label: "Workflow timeline", ids: ["workflow-timeline"] } },
