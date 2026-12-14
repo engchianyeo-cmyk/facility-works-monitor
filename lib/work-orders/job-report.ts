@@ -130,3 +130,20 @@ export const CHECK_SHORT: Record<string, string> = {
   quotation_scope: "Quotation covers the work needed",
   award_basis: "Award against competing quotations justified",
 };
+
+/** F2-87 (owner, 13 Dec 2026): the report says whether Finance was told that the job was approved as Completed (D-83). */
+export type FinanceNotice = { name: string | null; email: string | null; delivery_status: string; result_code: string | null; sent_at: string | null; created_at: string };
+export function financeNoticeLines(rows: FinanceNotice[], when: (at: string | null) => string): string[] {
+  const latest = new Map<string, FinanceNotice>();
+  for (const row of [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at))) {
+    const key = row.email ?? row.name ?? "";
+    if (!latest.has(key)) latest.set(key, row);
+  }
+  return [...latest.values()].map((row) => {
+    const who = `${row.name ?? "Finance"}${row.email ? ` (${row.email})` : ""}`;
+    if (row.delivery_status === "sent" || row.delivery_status === "delivered") return `${who} — emailed ${when(row.sent_at ?? row.created_at)}`;
+    if (row.delivery_status === "failed") return `${who} — the email failed; see Administration › Notices`;
+    if (row.result_code === "IN_APP_ONLY" || row.delivery_status === "suppressed") return `${who} — told in the app only, no email (${when(row.created_at)})`;
+    return `${who} — told in the app ${when(row.created_at)}; email not yet sent`;
+  });
+}

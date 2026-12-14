@@ -8,7 +8,7 @@ import { notOkFilter, type NotOkRow } from "@/lib/not-ok";
 import { appointedTechniciansNext, nextStepKey, responsibilityFor, stepCoveredByReview, withReviewEndorsementDue } from "@/lib/work-orders/timeline-responsibility";
 import { contractorPaymentExpected } from "@/lib/work-orders/timeline-payment-expected";
 import { supersededPart } from "@/lib/notices";
-import { durationText, eventLabel, outcomeLine } from "@/lib/work-orders/job-report";
+import { durationText, eventLabel, financeNoticeLines, outcomeLine } from "@/lib/work-orders/job-report";
 import { validateEvidenceFile } from "@/lib/evidence";
 import { buildSystemPrompt } from "@/lib/assistant/prompt";
 
@@ -1176,5 +1176,30 @@ describe("F2-86 the duty Technician may take over a Draft whose Lead is off duty
     expect(m62).toContain("w.status in ('draft','approved','assigned')");
     expect(m62).toContain("accepted_at=case when w.status='draft' then accepted_at else pg_catalog.now() end");
     expect(read("scripts/release-verify.mjs")).toContain('sql("tests/sql/draft_takeover.test.sql")');
+  });
+});
+
+/** F2-87 (owner, 13 Dec 2026): "The Job Completion Report did not mention an email being sent to Finance." */
+describe("F2-87 the report says whether Finance was told, and My notices tells Finance about the Completed email", () => {
+  const when = (at: string | null) => at ?? "—";
+  const base = { name: "EC Yeo", email: "engchian@yahoo.com", result_code: null, sent_at: null, created_at: "2026-12-13T15:39:00Z" };
+  it("names Finance and how they were told", () => {
+    expect(financeNoticeLines([{ ...base, delivery_status: "sent", sent_at: "t1" }], when)).toEqual(["EC Yeo (engchian@yahoo.com) — emailed t1"]);
+    expect(financeNoticeLines([{ ...base, delivery_status: "failed" }], when)[0]).toContain("the email failed; see Administration › Notices");
+    expect(financeNoticeLines([{ ...base, delivery_status: "pending" }], when)[0]).toContain("email not yet sent");
+    expect(financeNoticeLines([{ ...base, delivery_status: "sent", result_code: "IN_APP_ONLY" }], when)[0]).toContain("emailed");
+    expect(financeNoticeLines([{ ...base, delivery_status: "suppressed", result_code: "IN_APP_ONLY" }], when)[0]).toContain("told in the app only");
+  });
+  it("shows only the newest notice per Finance person", () => {
+    const lines = financeNoticeLines([{ ...base, delivery_status: "failed", created_at: "2026-12-13T15:00:00Z" }, { ...base, delivery_status: "sent", sent_at: "t2" }], when);
+    expect(lines).toEqual(["EC Yeo (engchian@yahoo.com) — emailed t2"]);
+  });
+  it("the report page shows the line in the Cost section, and My notices no longer says Finance gets no work progress", () => {
+    const report = read("app/work-orders/[id]/report/page.tsx");
+    expect(report).toContain('data-testid="report-finance-notified"');
+    expect(report).toContain('.eq("event_type", "work_order_completed")');
+    const notices = read("app/notices/page.tsx");
+    expect(notices).toContain("You are also emailed when a Work Order is approved as Completed");
+    expect(notices).not.toContain("Work progress notices go to the facility team, not to Finance.");
   });
 });

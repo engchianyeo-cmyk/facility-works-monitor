@@ -17,7 +17,7 @@ const NOTICES_FOR_ROLE: Record<string, string> = {
   supervisor: "As Supervisor you are notified of Work Orders to approve or review, Technicians' completed work to check, and incidents at your facility.",
   technician: "As Technician you are notified of Work Orders assigned to you, work returned to you to correct, and Work Orders where you are the second Technician to endorse.",
   approver: "As Approver you are notified of Work Orders and quotations waiting for your approval, and No payment required decisions.",
-  finance: "As Finance you are notified of contractor invoices to confirm, payments due or overdue, and a daily payment reminder. Work progress notices go to the facility team, not to Finance.",
+  finance: "As Finance you are notified of contractor invoices to confirm, payments due or overdue, and a daily payment reminder. You are also emailed when a Work Order is approved as Completed (in-house work: no payment due). Other work progress notices go to the facility team, not to Finance.",
   facility_administrator: "As Facility Administrator you are notified of matters addressed to you; staff and set-up changes are made under Administration.",
   administrator: "As Super-Administrator you see notices addressed to you here. To see every notice in the app and whether it was delivered, open All notices.",
 };

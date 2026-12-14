@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadWorkOrderChecklist } from "@/lib/job-checklist-data";
 import { normalText, outOfRange, sections } from "@/lib/job-checklist";
-import { CHECK_SHORT, checklistSummary, durationText, eventLabel, firstEvent, lastEvent, outcomeLine, plainNote, statusWord, type ReportEvent } from "@/lib/work-orders/job-report";
+import { CHECK_SHORT, checklistSummary, durationText, eventLabel, financeNoticeLines, firstEvent, lastEvent, outcomeLine, plainNote, statusWord, type FinanceNotice, type ReportEvent } from "@/lib/work-orders/job-report";
 import PrintButton from "@/components/print-button";
 
 export const dynamic = "force-dynamic";
@@ -111,6 +111,22 @@ export default async function JobReportPage({ params }: { params: Promise<{ id: 
   }
   const handovers = (handoversResult.data ?? []) as Array<{ from_id: string; to_id: string; note: string | null; kind: string; status: string; handed_at: string }>;
   const takeOvers = events.filter((e) => e.action === "work_order_taken_over");
+  // F2-87 (owner, 13 Dec 2026): whether Finance was told that the job was approved as Completed (D-83), and how.
+  let financeLines: string[] = [];
+  if (["reviewed", "closed"].includes(o.status)) {
+    try {
+      const admin = createAdminClient();
+      const { data: sent } = await admin.from("notification_outbox").select("recipient_profile_id,recipient_email,delivery_status,result_code,sent_at,created_at")
+        .eq("work_order_id", id).eq("event_type", "work_order_completed");
+      const ids = Array.from(new Set(((sent ?? []) as Array<{ recipient_profile_id: string | null }>).map((r) => r.recipient_profile_id).filter(Boolean))) as string[];
+      const { data: who } = ids.length ? await admin.from("profiles").select("id,display_name,role").in("id", ids) : { data: [] };
+      const finance = new Map(((who ?? []) as Array<{ id: string; display_name: string | null; role: string }>).filter((p) => p.role === "finance").map((p) => [p.id, p.display_name]));
+      financeLines = financeNoticeLines(((sent ?? []) as Array<{ recipient_profile_id: string | null; recipient_email: string | null; delivery_status: string; result_code: string | null; sent_at: string | null; created_at: string }>)
+        .filter((r) => r.recipient_profile_id && finance.has(r.recipient_profile_id))
+        .map((r): FinanceNotice => ({ name: finance.get(r.recipient_profile_id as string) ?? null, email: r.recipient_email, delivery_status: r.delivery_status, result_code: r.result_code, sent_at: r.sent_at, created_at: r.created_at })), when);
+      if (financeLines.length === 0) financeLines = ["Finance has not been told yet"];
+    } catch { financeLines = []; }
+  }
   const actualLines = ((costsResult.data ?? []) as Array<{ cost_phase: string | null; cost_type: string; description: string; quantity: number; unit: string; unit_rate: number; amount: number }>).filter((c) => c.cost_phase === "actual");
   const actualTotal = actualLines.reduce((s, c) => s + Number(c.amount), 0);
   const finalCost = finalCostResult.data as { final_contractor_amount: number | null; variation_order: boolean | null; variation_justification: string | null } | null;
@@ -238,6 +254,7 @@ export default async function JobReportPage({ params }: { params: Promise<{ id: 
       <Section n={8} title="Cost">
         <p className="text-sm font-semibold text-slate-900">{costText}</p>
         {!o.in_house_work && finalCost?.variation_order && <p className="mt-1 text-sm text-slate-700">Variation order: {finalCost.variation_justification ?? "—"}</p>}
+        {financeLines.length > 0 && <p className="mt-1 text-sm text-slate-700" data-testid="report-finance-notified"><span className="font-semibold">Finance notified:</span> {financeLines.join("; ")}</p>}
         {actualLines.length > 0 && <table className="mt-2 w-full text-sm"><tbody>{actualLines.map((c, i) => <tr key={i} className="border-b border-slate-100"><td className="py-1">{c.description}</td><td className="py-1 text-slate-600">{c.quantity} {c.unit} × {sgd(Number(c.unit_rate))}</td><td className="py-1 text-right font-semibold">{sgd(Number(c.amount))}</td></tr>)}</tbody></table>}
       </Section>
 
