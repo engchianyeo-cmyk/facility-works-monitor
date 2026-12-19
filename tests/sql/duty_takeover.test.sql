@@ -46,13 +46,37 @@ select pg_temp.assert_true((:'t')::jsonb->>'code'='TAKEN_OVER','the duty Technic
 select pg_temp.assert_true((select assigned_technician_id=pg_temp.u(4) and second_technician_id=pg_temp.u(5) from public.work_orders where id=current_setting('m52.w')::uuid),'he leads it and his partner checks it');
 select pg_temp.assert_true(exists(select 1 from public.notification_outbox where work_order_id=current_setting('m52.w')::uuid and event_type='work_order_taken_over' and recipient_profile_id=pg_temp.u(6)),'the previous holder is told');
 
--- 2. A job already started is not taken this way.
+-- 2. M63 (owner, 19 Dec 2026): a job already started, whose Lead is not on duty now, is taken over by the duty
+--    Technician too; it stays in progress, the take-over is logged with M63 and the previous Lead is told.
+--    A started job whose Lead IS on duty stays with him, and a Technician not on duty cannot take it.
 reset role;
 set local session_replication_role = replica;
-update public.work_orders set status='in_progress', assigned_technician_id=pg_temp.u(6), started_at=now()-interval '1 hour' where id=current_setting('m52.w')::uuid;
+update public.work_orders set status='in_progress', assigned_technician_id=pg_temp.u(6), second_technician_id=pg_temp.u(7), started_at=now()-interval '1 hour' where id=current_setting('m52.w')::uuid;
+-- The test runs in one transaction and a person gets one notice of each kind per transaction, so clear case 1's notice.
+delete from public.notification_outbox where work_order_id=current_setting('m52.w')::uuid and event_type='work_order_taken_over';
+set local session_replication_role = origin;
+select pg_temp.act(pg_temp.u(8));
+select pg_temp.assert_true(public.accept_work_responsibility(current_setting('m52.w')::uuid)->>'code'='ASSIGNMENT_CONFLICT','a Technician not on duty cannot take a started job');
+select pg_temp.act(pg_temp.u(4));
+select public.accept_work_responsibility(current_setting('m52.w')::uuid) as ts \gset
+select pg_temp.assert_true((:'ts')::jsonb->>'code'='TAKEN_OVER','the duty Technician takes over a started job whose Lead is off duty: '||:'ts');
+select pg_temp.assert_true((select assigned_technician_id=pg_temp.u(4) and status='in_progress' and started_at is not null and second_technician_id is distinct from pg_temp.u(4) from public.work_orders where id=current_setting('m52.w')::uuid),'he leads it, it stays in progress, and he is not also its Checking Technician');
+select pg_temp.assert_true(exists(select 1 from public.activity_logs where work_order_id=current_setting('m52.w')::uuid and action='work_order_taken_over' and note like '%M63%'),'the take-over of a started job is logged');
+select pg_temp.assert_true(exists(select 1 from public.notification_outbox where work_order_id=current_setting('m52.w')::uuid and event_type='work_order_taken_over' and recipient_profile_id=pg_temp.u(6)),'the previous Lead is told of the take-over of the started job');
+reset role;
+set local session_replication_role = replica;
+update public.work_orders set assigned_technician_id=pg_temp.u(5), second_technician_id=pg_temp.u(7) where id=current_setting('m52.w')::uuid;
 set local session_replication_role = origin;
 select pg_temp.act(pg_temp.u(4));
-select pg_temp.assert_true(public.accept_work_responsibility(current_setting('m52.w')::uuid)->>'code'='ASSIGNMENT_CONFLICT','a started job is not taken over (only a job not yet started moves at the shift change)');
+select pg_temp.assert_true(public.accept_work_responsibility(current_setting('m52.w')::uuid)->>'code'='ASSIGNMENT_CONFLICT','a started job whose Lead is on duty stays with him');
+-- The duty Technician who is the job's Checking Technician may take it over; he is then no longer its Checking Technician.
+reset role;
+set local session_replication_role = replica;
+update public.work_orders set assigned_technician_id=pg_temp.u(6), second_technician_id=pg_temp.u(5) where id=current_setting('m52.w')::uuid;
+set local session_replication_role = origin;
+select pg_temp.act(pg_temp.u(5));
+select pg_temp.assert_true(public.accept_work_responsibility(current_setting('m52.w')::uuid)->>'code'='TAKEN_OVER','the Checking Technician on duty may take over a started job');
+select pg_temp.assert_true((select assigned_technician_id=pg_temp.u(5) and second_technician_id is distinct from pg_temp.u(5) from public.work_orders where id=current_setting('m52.w')::uuid),'Lead and Checking Technician are never the same person');
 
 -- 3. At the shift change a job not yet started moves to the incoming duty Technician.
 reset role;

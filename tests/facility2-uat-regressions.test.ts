@@ -34,8 +34,9 @@ describe("F2-01/02 the right Technician can always do the work", () => {
   it("F2-19: the duty Technician can take a job not yet started from a Technician who is off duty (M52)", () => {
     const off = { ...base, status: "approved", holderRole: "technician", assignedTechnicianId: "ahmad", actorId: "chandra", started: false, actorOnDuty: true, holderOnDuty: false };
     expect(canTakeOver(off)).toBe(true);
-    expect(canTakeOver({ ...off, started: true })).toBe(false);
-    expect(canTakeOver({ ...off, status: "in_progress" })).toBe(false);
+    // M63 (owner, 19 Dec 2026): a started job too, when its Lead is off duty.
+    expect(canTakeOver({ ...off, started: true, status: "in_progress" })).toBe(true);
+    expect(canTakeOver({ ...off, started: true, status: "in_progress", holderOnDuty: true })).toBe(false);
     expect(canTakeOver({ ...off, holderOnDuty: true })).toBe(false);
     expect(canTakeOver({ ...off, actorOnDuty: false })).toBe(false);
     expect(canTakeOver({ ...off, contractorOrTeam: true })).toBe(false);
@@ -1201,5 +1202,28 @@ describe("F2-87 the report says whether Finance was told, and My notices tells F
     const notices = read("app/notices/page.tsx");
     expect(notices).toContain("You are also emailed when a Work Order is approved as Completed");
     expect(notices).not.toContain("Work progress notices go to the facility team, not to Finance.");
+  });
+});
+
+/** F2-88 (owner, 19 Dec 2026, FW-2026-0620): the duty Technician could not finish a started job whose Lead was away. */
+describe("F2-88 the duty Technician may take over a started job whose Lead is off duty (M63)", () => {
+  const off = { role: "technician" as const, actorId: "chandra", status: "in_progress", holderRole: "technician", assignedTechnicianId: "ahmad", facilityMember: true, started: true, actorOnDuty: true, holderOnDuty: false };
+  it("allows it only for the duty Technician, only when the Lead is off duty", () => {
+    expect(canTakeOver(off)).toBe(true);
+    expect(canTakeOver({ ...off, actorOnDuty: false })).toBe(false);
+    expect(canTakeOver({ ...off, holderOnDuty: true })).toBe(false);
+    expect(canTakeOver({ ...off, status: "completed" })).toBe(false);
+    expect(canTakeOver({ ...off, contractorOrTeam: true })).toBe(false);
+  });
+  it("the database, the page, the box and Ollie all say so", () => {
+    const m63 = read("supabase/migrations/20261219120000_duty_technician_takes_over_started_job.sql");
+    expect(m63).toContain("w.status in ('draft','approved','assigned','in_progress')");
+    expect(m63).not.toContain("w.started_at is null and w.status in");
+    expect(m63).toContain("second_technician_id=case when takeover and second_technician_id=actor_id then null else second_technician_id end");
+    expect(read("tests/sql/duty_takeover.test.sql")).toContain("M63 (owner, 19 Dec 2026)");
+    expect(page).toContain('started={status === "in_progress"}');
+    expect(read("components/work-orders/take-over-job.tsx")).toContain("What has already been recorded stays credited to whoever did it");
+    expect(stageAdvice("in_progress", "technician", true, { part: "none", lead: "Ahmad" })?.advice).toContain("Take over this job");
+    expect(buildSystemPrompt({ role: "technician", displayName: "T", path: "/" })).toContain("or a started job (Work in Progress)");
   });
 });

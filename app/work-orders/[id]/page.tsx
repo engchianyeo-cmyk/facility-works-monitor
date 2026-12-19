@@ -1000,7 +1000,7 @@ export default async function WorkOrderDetailPage({ params, searchParams }: { pa
         </p>
       )}
       {takeOverAllowed && holder && (
-        <TakeOverJob workOrderId={id} holderName={holder.display_name ?? "someone"} holderRole={holder.role === "technician" ? `Technician, ${leadShift ?? "not on duty now"}; the job has not started` : roleLabel(holder.role)} notTechnician={holder.role !== "technician"}  draft={status === "draft"} />
+        <TakeOverJob workOrderId={id} holderName={holder.display_name ?? "someone"} holderRole={holder.role === "technician" ? `Technician, ${leadShift ?? "not on duty now"}; ${status === "in_progress" ? "the work has started" : "the job has not started"}` : roleLabel(holder.role)} notTechnician={holder.role !== "technician"}  draft={status === "draft"} started={status === "in_progress"} />
       )}
       {heldByManager && !takeOverAllowed && identity.role !== "technician" && (
         <p data-testid="held-by-manager" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
